@@ -30,7 +30,7 @@ func ui(ctx context.Context, s *store.Store, port int, open bool) error {
 		remove := openBrowser(link)
 		defer remove()
 	}
-	return listen(ctx, l, h)
+	return listen(ctx, l, nil, h)
 }
 
 // program is the command that starts saerok here, for the agent's settings. The

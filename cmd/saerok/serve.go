@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
@@ -26,7 +27,7 @@ const defaultPort = 7236
 // serve shares the database with the other devices of the tailnet, to agents
 // and as a web page. It listens on the Tailscale address only, never on the
 // local network or the internet.
-func serve(ctx context.Context, s *store.Store, port int, owner string) error {
+func serve(ctx context.Context, s *store.Store, port int, owner string, https bool) error {
 	node, err := tailnet.Self(ctx)
 	if err != nil {
 		return err
@@ -40,11 +41,21 @@ func serve(ctx context.Context, s *store.Store, port int, owner string) error {
 	if port == 0 {
 		port = defaultPort
 	}
+	scheme := "http"
+	var secure *tls.Config
+	if https {
+		scheme = "https"
+		cert, err := node.Certificate(ctx)
+		if err != nil {
+			return err
+		}
+		secure = &tls.Config{GetCertificate: cert}
+	}
 	l, err := net.Listen("tcp", net.JoinHostPort(node.Addr.String(), strconv.Itoa(port)))
 	if err != nil {
 		return err
 	}
-	address := fmt.Sprintf("http://%s:%d", node.Name, port)
+	address := fmt.Sprintf("%s://%s:%d", scheme, node.Name, port)
 	fmt.Printf(`Saerok is running for %s.
 
   Web page   %s
@@ -52,18 +63,34 @@ func serve(ctx context.Context, s *store.Store, port int, owner string) error {
 
 Open the page or run the command on any of your other devices.
 `, owner, address, address)
-	return listen(ctx, l, node.Guard(shared(s, owner, address)))
+	return listen(ctx, l, secure, alive(node.Guard(shared(s, owner, address))))
 }
 
-func listen(ctx context.Context, l net.Listener, h http.Handler) error {
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+// alive answers a monitor, on this device too, without saying anything about
+// what is here.
+func alive(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			fmt.Fprintln(w, "ok")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func listen(ctx context.Context, l net.Listener, secure *tls.Config, h http.Handler) error {
+	srv := &http.Server{Handler: h, TLSConfig: secure, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv.Shutdown(stop)
 	}()
-	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+	serve := srv.Serve
+	if secure != nil {
+		serve = func(l net.Listener) error { return srv.ServeTLS(l, "", "") }
+	}
+	if err := serve(l); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

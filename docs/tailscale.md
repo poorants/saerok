@@ -138,6 +138,10 @@ A device signed in as you is trusted as you, including anyone else who uses that
 
 Tailscale encrypts everything between the devices, which is why the address starts with `http://`. That is fine for this address and only for it.
 
+If you want `https://` anyway, turn on [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) for your tailnet and run `sudo tailscale set --operator=$USER` once on the sharing device. Then start with `saerok serve --https`. The full name of the device appears in a public list of certificates.
+
+`/healthz` answers `ok` to anyone who can reach the server, for a program that watches whether it runs.
+
 ## Backup
 
 Everything is now in one place, so keep a copy somewhere else. This is safe while Saerok is running:

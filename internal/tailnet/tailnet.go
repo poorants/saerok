@@ -5,9 +5,11 @@ package tailnet
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -27,7 +29,10 @@ var macCLIs = []string{
 	"/usr/local/bin/tailscale",
 }
 
-const remember = time.Minute // how long an answer about a device is reused
+const (
+	remember = time.Minute    // how long an answer about a device is reused
+	renew    = 12 * time.Hour // how often to look for a newer certificate
+)
 
 // Node is this device in its tailnet.
 type Node struct {
@@ -47,7 +52,11 @@ func tailscale(ctx context.Context, args ...string) ([]byte, error) {
 		}
 		name = macCLIs[i]
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	wait := 10 * time.Second
+	if args[0] == "cert" { // the first one is ordered from Let's Encrypt
+		wait = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, name, args...).Output()
 	var exit *exec.ExitError
@@ -85,6 +94,44 @@ func self(ctx context.Context, command func(context.Context, ...string) ([]byte,
 	}
 	n.id, n.Owner = me.ID, me.Login
 	return n, nil
+}
+
+// Certificate returns what a TLS server needs to prove this device's name. The
+// certificate comes from Tailscale, which renews it; it is asked again twice a
+// day. The key is only kept in memory.
+func (n *Node) Certificate(ctx context.Context) (func(*tls.ClientHelloInfo) (*tls.Certificate, error), error) {
+	fetch := func() (*tls.Certificate, error) {
+		out, err := n.command(ctx, "cert", "--cert-file=-", "--key-file=-", n.Name)
+		if err != nil {
+			return nil, fmt.Errorf("%w (HTTPS has to be on in the DNS page of the Tailscale console, and this needs root or the account named by tailscale set --operator)", err)
+		}
+		c, err := tls.X509KeyPair(out, out)
+		return &c, err
+	}
+	current, err := fetch()
+	if err != nil {
+		return nil, err
+	}
+	var mu sync.Mutex
+	next := time.Now().Add(renew)
+	return func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if time.Now().After(next) {
+			next = time.Now().Add(renew)
+			go func() { // whoever is connecting does not wait for it
+				c, err := fetch()
+				if err != nil {
+					log.Print("renewing the certificate: ", err)
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				current = c
+			}()
+		}
+		return current, nil
+	}, nil
 }
 
 // Caller is the device a request came from and whose it is.

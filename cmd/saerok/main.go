@@ -73,6 +73,7 @@ func run(ctx context.Context, args []string) error {
 	owner := fl.String("owner", "", "the Tailscale account that owns the server, if this device is tagged")
 	keep := fl.Int("keep", 0, "how many backups to leave in the folder; 0 keeps all")
 	all := fl.Bool("all", false, "take documents of every owner")
+	https := fl.Bool("https", false, "serve: use the certificate Tailscale gives this device")
 	noOpen := fl.Bool("no-open", false, "only print the link, without opening a browser")
 	switch args[0] {
 	case "version", "--version":
@@ -127,7 +128,7 @@ func run(ctx context.Context, args []string) error {
 		}
 		return err
 	case "serve":
-		return serve(ctx, s, *port, *owner)
+		return serve(ctx, s, *port, *owner, *https)
 	case "ui":
 		return ui(ctx, s, *port, !*noOpen)
 	case "search":
