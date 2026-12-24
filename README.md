@@ -65,7 +65,7 @@ Say these to your agent in a git repository that has a remote:
 1. **Save a decision.** *"Save to saerok why we chose SQLite over PostgreSQL: one file to back up, and nobody has to run a server."* The agent looks for a document on the subject, then extends it or writes a new one, with a note on why.
 2. **Get it back.** In a new session: *"Why do we use SQLite here?"* The agent searches Saerok before it reads through the code, and answers from the document.
 3. **Bring in what you have.** *"Bring this repository's notes into saerok."* The agent shows a table of what would go where, and saves nothing until you agree.
-4. **Look after it.** *"Check the links in saerok."* The agent lists broken links and documents nothing links to, and repairs what it can.
+4. **Look after it.** *"Check the links in saerok."* The agent lists broken links and documents nothing links to, and offers to put them right.
 
 ## What you get
 
