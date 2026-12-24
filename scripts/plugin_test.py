@@ -4,6 +4,7 @@ in dist/. Usage: scripts/plugin_test.py <version>"""
 import functools, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading
 
 version = sys.argv[1]
+sys.stdout.reconfigure(encoding="utf-8")  # Windows has another default
 repo = pathlib.Path(__file__).resolve().parent.parent
 work = pathlib.Path(tempfile.mkdtemp())
 root, data = work / "the plugin", work / "its data"
