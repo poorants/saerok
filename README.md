@@ -48,6 +48,8 @@ brew install poorants/tap/saerok
 claude mcp add --scope user saerok -- "$(brew --prefix)/bin/saerok" mcp
 ```
 
+If Homebrew asks for the Command Line Tools, run `xcode-select --install` first, or use the script.
+
 The two scripts above check the download and print the command that connects Claude Code. Run them again to upgrade. On anything else, build it with [Go](https://go.dev/dl/) 1.26 or newer: clone this repository and run `go install ./cmd/saerok`.
 
 Restart Claude Code and tell it something worth keeping: *"Save to saerok why we chose SQLite."* In another session, ask about it.
