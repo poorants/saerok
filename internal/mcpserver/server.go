@@ -90,9 +90,31 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 			return s.Revisions(ctx, in.Path, in.Limit)
 		})
 
+	type integrityIn struct {
+		Limit int `json:"limit,omitempty" jsonschema:"How many of each kind to list (default 50). Broken links are always all listed"`
+	}
 	add(srv, "brain_integrity", "Check the link graph: broken links, documents nothing links to, and documents only a hub links to.", read,
-		func(ctx context.Context, _ struct{}) (any, error) { return s.Integrity(ctx) })
+		func(ctx context.Context, in integrityIn) (any, error) {
+			i, err := s.Integrity(ctx)
+			return shorten(i, in.Limit), err
+		})
 	return srv
+}
+
+// shorten keeps a large base's link check from filling the agent's context.
+// Broken links stay whole: each one is a defect to fix.
+func shorten(i store.Integrity, limit int) any {
+	if limit < 1 {
+		limit = 50
+	}
+	out := struct {
+		store.Integrity
+		OrphanCount   int `json:"orphan_count"`
+		WeakNodeCount int `json:"weak_node_count"`
+	}{i, len(i.Orphans), len(i.WeakNodes)}
+	out.Orphans = i.Orphans[:min(limit, len(i.Orphans))]
+	out.WeakNodes = i.WeakNodes[:min(limit, len(i.WeakNodes))]
+	return out
 }
 
 func (sv *Server) addWriting(srv *mcp.Server, author string) {

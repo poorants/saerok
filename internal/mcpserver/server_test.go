@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,11 +53,24 @@ func TestTools(t *testing.T) {
 		{"brain_feedback", "useful or noise", map[string]any{"paths": []any{p}, "kind": "opened"}, true},
 		{"brain_move", "moved", map[string]any{"path": p, "to": "acme/web/archives/pool.md"}, false},
 		{"brain_revisions", `"author": "me"`, map[string]any{"path": p}, false},
-		{"brain_integrity", `"documents": 1`, map[string]any{}, false},
+		{"brain_integrity", `"documents": 1`, map[string]any{"limit": 1}, false},
 	}
 	for _, st := range steps {
 		if got, failed := call(st.tool, st.args); failed != st.fails || !strings.Contains(got, st.want) {
 			t.Errorf("%s: failed=%v, got %s", st.tool, failed, got)
 		}
+	}
+}
+
+func TestShorten(t *testing.T) {
+	links := []store.BrokenLink{{From: "a"}, {From: "b"}, {From: "c"}}
+	b, _ := json.Marshal(shorten(store.Integrity{BrokenLinks: links, Orphans: []string{"x", "y", "z"}}, 2))
+	var got struct {
+		Broken  []any    `json:"broken_links"`
+		Orphans []string `json:"orphans"`
+		Count   int      `json:"orphan_count"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil || len(got.Broken) != 3 || len(got.Orphans) != 2 || got.Count != 3 {
+		t.Errorf("%v: %s", err, b)
 	}
 }
