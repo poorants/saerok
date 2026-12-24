@@ -94,6 +94,9 @@ func (s *Store) Erase(ctx context.Context, p string) error {
 		if err != nil {
 			return err
 		}
+		if err := eraseImages(ctx, tx, doc.id); err != nil {
+			return err
+		}
 		for _, q := range []string{
 			"DELETE FROM chunk_fts WHERE rowid IN (SELECT id FROM chunks WHERE doc_id = ?)",
 			"DELETE FROM chunks WHERE doc_id = ?",

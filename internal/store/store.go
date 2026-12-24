@@ -9,10 +9,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,7 +74,7 @@ CREATE TABLE devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NU
 
 // migrations bring a database from version i to i+1. Never change one that was
 // released; add another.
-var migrations = []string{schemaV1, schemaV2, schemaV3}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
 
 // Store is one open database file. Several processes may share the file.
 type Store struct {
@@ -260,6 +262,11 @@ func (s *Store) write(ctx context.Context, tx *sql.Tx, p, body, author, note str
 	if strings.TrimSpace(note) == "" {
 		return WriteResult{}, errors.New("a note is required: one line on why this change exists")
 	}
+	for _, i := range text.Images(body) {
+		if i.Alt == "" || i.Alt == ImageHint {
+			return WriteResult{}, fmt.Errorf("say between the brackets what image:%s shows: a search finds a picture only by those words", i.ID)
+		}
+	}
 	if err := admit(ctx, tx, addr.owner); err != nil {
 		return WriteResult{}, err
 	}
@@ -317,7 +324,11 @@ func (s *Store) finish(ctx context.Context, tx *sql.Tx, id int64, p, body string
 	if err != nil {
 		return out, err
 	}
-	if len(broken) > 0 {
+	missing, err := missingImages(ctx, tx, body)
+	if err != nil {
+		return out, err
+	}
+	if broken = append(broken, missing...); len(broken) > 0 {
 		out.BrokenLinks = broken
 		out.Warning = "These links resolve to no document. Point each at an existing document, or make it plain text."
 	}
@@ -620,6 +631,21 @@ func (s *Store) Integrity(ctx context.Context) (Integrity, error) {
 		return b, r.Scan(&b.From, &b.To, &b.Kind)
 	}, "SELECT d.path, l.name, l.kind FROM links l JOIN docs d ON d.id = l.src WHERE l.dst IS NULL ORDER BY d.path, l.name"); err != nil {
 		return out, err
+	}
+	images, err := collect(ctx, s.db, scanString, "SELECT id FROM images")
+	if err != nil {
+		return out, err
+	}
+	refs, err := imageRefs(ctx, s.db)
+	if err != nil {
+		return out, err
+	}
+	for _, id := range slices.Sorted(maps.Keys(refs)) {
+		if !slices.Contains(images, id) {
+			for _, p := range refs[id] {
+				out.BrokenLinks = append(out.BrokenLinks, BrokenLink{From: p, To: "image:" + id, Kind: "image"})
+			}
+		}
 	}
 	const doc = "SELECT d.path FROM docs d WHERE d.path NOT LIKE '%/README.md' AND d.area <> 'archives' AND "
 	const linked = "EXISTS (SELECT 1 FROM links l WHERE l.dst = d.id AND l.src <> d.id"

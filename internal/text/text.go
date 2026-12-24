@@ -5,6 +5,7 @@ package text
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -256,6 +257,31 @@ func Links(md string) (wiki, rel []string) {
 		}
 	}
 	return uniq(wiki), uniq(rel)
+}
+
+// Image is a picture a document shows, and the words it is found by.
+type Image struct{ Alt, ID string }
+
+var imageLink = regexp.MustCompile(`!\[([^\]]*)\]\(image:([0-9a-f]{12})\)`)
+
+// Images returns the kept pictures a document shows, each once. Those inside
+// code do not count.
+func Images(md string) []Image {
+	if !strings.Contains(md, "](image:") {
+		return nil
+	}
+	var out []Image
+	src := inlineCode.ReplaceAllString(fenceBlock.ReplaceAllString(md, ""), "")
+	for _, m := range imageLink.FindAllStringSubmatch(src, -1) {
+		i := Image{strings.TrimSpace(m[1]), m[2]}
+		// Without its words it has to be reported, whatever another says.
+		if j := slices.IndexFunc(out, func(o Image) bool { return o.ID == i.ID }); j < 0 {
+			out = append(out, i)
+		} else if i.Alt == "" {
+			out[j].Alt = ""
+		}
+	}
+	return out
 }
 
 func uniq(in []string) []string {

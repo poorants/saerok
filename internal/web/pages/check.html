@@ -1,15 +1,20 @@
 {{define "body"}}
 <h1>Links</h1>
 <section>
-  <h2>Broken <small>{{len .Data.BrokenLinks}}</small></h2>
-  {{if .Data.BrokenLinks}}<p class="quiet">These point at a document that does not exist.</p>
-  <ul class="list">{{range .Data.BrokenLinks}}<li><a href="{{doc .From}}"><span>{{stem .From}}</span><small class="missing">{{.To}}</small></a></li>{{end}}</ul>
+  <h2>Broken <small>{{len .Data.Links.BrokenLinks}}</small></h2>
+  {{if .Data.Links.BrokenLinks}}<p class="quiet">These point at a document that does not exist.</p>
+  <ul class="list">{{range .Data.Links.BrokenLinks}}<li><a href="{{doc .From}}"><span>{{stem .From}}</span><small class="missing">{{.To}}</small></a></li>{{end}}</ul>
   {{else}}<p class="quiet">Every link leads somewhere.</p>{{end}}
 </section>
 <section>
-  <h2>Not linked from anywhere <small>{{len .Data.Orphans}}</small></h2>
-  {{if .Data.Orphans}}<p class="quiet">Search still finds these. A link from a related document helps an agent come across them.</p>
-  <ul class="list">{{range .Data.Orphans}}<li><a href="{{doc .}}"><span>{{stem .}}</span><small>{{repo .}}</small></a></li>{{end}}</ul>
+  <h2>Not linked from anywhere <small>{{len .Data.Links.Orphans}}</small></h2>
+  {{if .Data.Links.Orphans}}<p class="quiet">Search still finds these. A link from a related document helps an agent come across them.</p>
+  <ul class="list">{{range .Data.Links.Orphans}}<li><a href="{{doc .}}"><span>{{stem .}}</span><small>{{repo .}}</small></a></li>{{end}}</ul>
   {{else}}<p class="quiet">Every document is linked from another one.</p>{{end}}
 </section>
+{{if .Data.Pictures}}<section>
+  <h2>Pictures <small>{{.Data.Pictures}}</small></h2>
+  <p class="quiet">They take {{.Data.MB}} of {{.Data.Limit}} MB. One that no document shows is removed after 90 days.</p>
+  {{if .Data.Nearly}}<p class="note">There is little room left. Take pictures you no longer need out of their documents.</p>{{end}}
+</section>{{end}}
 {{end}}

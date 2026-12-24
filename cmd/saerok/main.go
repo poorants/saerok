@@ -7,12 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"os/user"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -35,6 +37,7 @@ const usage = `saerok keeps what your coding agents learn, and brings it back.
   saerok search [--tier N] <question> search from the terminal
   saerok import [--into owner/repo] <folder>
                                       add a folder of Markdown files
+  saerok image <file>                 keep a small copy of a picture, for a document to show
   saerok export <folder>              write every document out as Markdown
   saerok backup [--keep N] <folder>   copy the whole database, history included
   saerok restore <file>               go back to a backup
@@ -75,7 +78,7 @@ func run(ctx context.Context, args []string) error {
 	keep := fl.Int("keep", 0, "how many backups to leave in the folder; 0 keeps all")
 	all := fl.Bool("all", false, "take documents of every owner")
 	https := fl.Bool("https", false, "serve: use the certificate Tailscale gives this device")
-	db := fl.String("db", "", "serve: the database, before SAEROK_DB")
+	db := fl.String("db", "", "the database to use, before SAEROK_DB")
 	logFile := fl.String("log", "", "serve: write what it says to this file")
 	noOpen := fl.Bool("no-open", false, "only print the link, without opening a browser")
 	switch args[0] {
@@ -94,7 +97,7 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return service(ctx, args[1:], file)
-	case "mcp", "ui", "serve", "search", "import", "export", "backup", "restore", "owners", "path":
+	case "mcp", "ui", "serve", "search", "image", "import", "export", "backup", "restore", "owners", "path":
 	default:
 		return fmt.Errorf("unknown command %q; see saerok help", args[0])
 	}
@@ -121,7 +124,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	}
 	switch args[0] {
-	case "import", "export", "backup", "restore":
+	case "image", "import", "export", "backup", "restore":
 		if fl.NArg() != 1 {
 			return fmt.Errorf("%s needs one file or folder", args[0])
 		}
@@ -139,7 +142,7 @@ func run(ctx context.Context, args []string) error {
 	defer s.Close()
 	switch args[0] {
 	case "mcp":
-		err := mcpserver.New(s, version).For(author(ctx), true).Run(ctx, &mcp.StdioTransport{})
+		err := mcpserver.New(s, version, addFile(file)).For(author(ctx), true).Run(ctx, &mcp.StdioTransport{})
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -150,6 +153,17 @@ func run(ctx context.Context, args []string) error {
 		return ui(ctx, s, *port, !*noOpen)
 	case "search":
 		return search(ctx, s, strings.Join(fl.Args(), " "), *tier)
+	case "image":
+		b, err := os.ReadFile(fl.Arg(0))
+		if err != nil {
+			return err
+		}
+		i, err := s.AddImage(ctx, b, author(ctx))
+		if err != nil {
+			return err
+		}
+		fmt.Println(i.Line())
+		return nil
 	case "import":
 		return importTree(ctx, s, fl.Arg(0), *into)
 	case "backup":
@@ -288,7 +302,11 @@ func importTree(ctx context.Context, s *store.Store, dir, into string) error {
 		if err != nil {
 			return err
 		}
-		res, err := s.Put(ctx, path.Join(into, filepath.ToSlash(rel)), string(body), who, "imported")
+		text, err := takeImages(ctx, s, string(body), filepath.Dir(file), who)
+		if err != nil {
+			return err
+		}
+		res, err := s.Put(ctx, path.Join(into, filepath.ToSlash(rel)), text, who, "imported")
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -302,6 +320,38 @@ func importTree(ctx context.Context, s *store.Store, dir, into string) error {
 	})
 	fmt.Printf("%d created, %d updated, %d unchanged, %d skipped\n", counts["created"], counts["updated"], counts["unchanged"], skipped)
 	return err
+}
+
+var (
+	fileImage = regexp.MustCompile(`(!\[[^\]]*[^\s\]][^\]]*\]\()([^)\s:]+\.(?i:png|jpe?g|webp|gif))\)`)
+	keptImage = regexp.MustCompile(`(!\[[^\]]*\]\()image:([0-9a-f]+)\)`)
+)
+
+// takeImages brings along the pictures that lie beside a document. One that
+// cannot be read stays the link it was.
+func takeImages(ctx context.Context, s *store.Store, body, dir, who string) (string, error) {
+	var failed error
+	body = fileImage.ReplaceAllStringFunc(body, func(m string) string {
+		p := fileImage.FindStringSubmatch(m)
+		name, err := url.PathUnescape(p[2])
+		if err != nil || failed != nil {
+			return m
+		}
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			return m
+		}
+		i, err := s.AddImage(ctx, b, who)
+		if errors.Is(err, store.ErrImage) {
+			fmt.Fprintf(os.Stderr, "left out %s: %v\n", name, err)
+			return m
+		}
+		if failed = err; err != nil {
+			return m
+		}
+		return p[1] + "image:" + i.ID + ")"
+	})
+	return body, failed
 }
 
 func exportTree(ctx context.Context, s *store.Store, dir string) error {
@@ -318,8 +368,29 @@ func exportTree(ctx context.Context, s *store.Store, dir string) error {
 			return err
 		}
 		n++
+		up := strings.Repeat("../", strings.Count(p, "/"))
+		body = keptImage.ReplaceAllString(body, "${1}"+up+"images/$2.jpg)")
 		return os.WriteFile(file, []byte(body), 0o600)
 	})
+	if err != nil {
+		return err
+	}
+	pictures, err := s.Images(ctx)
+	if err != nil {
+		return err
+	}
+	for _, i := range pictures {
+		b, err := s.ImageData(ctx, i.ID)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "images"), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "images", i.ID+".jpg"), b, 0o600); err != nil {
+			return err
+		}
+	}
 	fmt.Printf("%d documents written to %s\n", n, dir)
 	return err
 }

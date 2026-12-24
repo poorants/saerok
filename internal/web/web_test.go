@@ -1,7 +1,10 @@
 package web
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -222,5 +225,43 @@ func TestDiff(t *testing.T) {
 	}
 	if got.String() != "…| c| d| e|-f|+F| g| h|+i|" {
 		t.Error(got.String())
+	}
+}
+
+func TestPictures(t *testing.T) {
+	s := newStore(t)
+	var b bytes.Buffer
+	png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 90, 60)))
+	send := func(role string, body io.Reader) (int, string) {
+		srv := start(t, s, role)
+		code, text, _ := srv.do(srv.c.Post(srv.base+"/image", "application/octet-stream", body))
+		return code, text
+	}
+	if code, _ := send(store.Viewer, bytes.NewReader(b.Bytes())); code != 403 {
+		t.Error("a viewer added a picture:", code)
+	}
+	if code, text := send(store.Editor, strings.NewReader("no")); code != 422 || !strings.Contains(text, "PNG") {
+		t.Error(code, text)
+	}
+	code, line := send(store.Editor, bytes.NewReader(b.Bytes()))
+	id := regexp.MustCompile(`image:([0-9a-f]{12})`).FindStringSubmatch(line)
+	if code != 200 || id == nil {
+		t.Fatal(code, line)
+	}
+	if _, err := s.Put(context.Background(), "a/b/areas/c.md", "# C\n"+strings.Replace(line, store.ImageHint, "A quiet page", 1), "me", "n"); err != nil {
+		t.Fatal(err)
+	}
+	me := start(t, s, store.Viewer)
+	if _, body, _ := me.get("/doc/a/b/areas/c.md"); !strings.Contains(body, `<img src="/image/`+id[1]+`" alt="A quiet page"`) {
+		t.Error(body)
+	}
+	if code, body, _ := me.get("/image/" + id[1]); code != 200 || !strings.HasPrefix(body, "\xff\xd8") {
+		t.Error(code)
+	}
+	if code, _, _ := me.get("/image/000000000000"); code != 404 {
+		t.Error(code)
+	}
+	if _, body, _ := me.get("/check"); !strings.Contains(body, "Pictures <small>1") {
+		t.Error("the picture is not counted")
 	}
 }

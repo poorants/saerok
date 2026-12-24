@@ -1,8 +1,11 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,7 +23,7 @@ func TestTools(t *testing.T) {
 	}
 	defer s.Close()
 	a, b := mcp.NewInMemoryTransports()
-	if _, err := New(s, "test").For("me", true).Connect(ctx, a, nil); err != nil {
+	if _, err := New(s, "test", "add FILE").For("me", true).Connect(ctx, a, nil); err != nil {
 		t.Fatal(err)
 	}
 	c, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "0"}, nil).Connect(ctx, b, nil)
@@ -58,6 +61,43 @@ func TestTools(t *testing.T) {
 	for _, st := range steps {
 		if got, failed := call(st.tool, st.args); failed != st.fails || !strings.Contains(got, st.want) {
 			t.Errorf("%s: failed=%v, got %s", st.tool, failed, got)
+		}
+	}
+}
+
+func TestImageTool(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var b bytes.Buffer
+	png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 90, 60)))
+	i, err := s.AddImage(ctx, b.Bytes(), "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, canWrite := range []bool{true, false} {
+		x, y := mcp.NewInMemoryTransports()
+		if _, err := New(s, "test", "add FILE").For("me", canWrite).Connect(ctx, x, nil); err != nil {
+			t.Fatal(err)
+		}
+		c, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "0"}, nil).Connect(ctx, y, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		r, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "brain_image", Arguments: map[string]any{"id": i.ID}})
+		if err != nil || r.IsError {
+			t.Fatal(err, r)
+		}
+		if p, ok := r.Content[0].(*mcp.ImageContent); !ok || p.MIMEType != "image/jpeg" || len(p.Data) != i.Bytes {
+			t.Errorf("%+v", r.Content)
+		}
+		r, err = c.CallTool(ctx, &mcp.CallToolParams{Name: "brain_image", Arguments: map[string]any{}})
+		if err != nil || r.IsError == canWrite || strings.Contains(r.Content[0].(*mcp.TextContent).Text, "add FILE") != canWrite {
+			t.Error(canWrite, err, r)
 		}
 	}
 }

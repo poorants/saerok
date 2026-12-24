@@ -44,6 +44,8 @@ When a document answered, call `brain_feedback` with its path and the question. 
 4. The `note` says why, like a commit message.
 5. Link it where the idea comes up in the text of a related document, with `[[name]]`.
 
+A design or a screen worth going back to: `brain_image` without an id says how to add it. Describe it in the document in the words someone would search with, and say where the original is. Never a picture that shows a password, key or token.
+
 Keep conclusions, decisions with their reasons, traps, and how things are done. Leave out progress reports, small talk, and what the code or its history already says.
 
 ## Move and archive

@@ -75,6 +75,7 @@ Say these to your agent in a git repository that has a remote:
 - **Nothing gets lost.** Every change keeps the version before it, with who changed it and why. Finished documents move to an archive, and links to a moved document keep working.
 - **Korean, Japanese and Chinese search** works without extra setup, and so do identifiers such as `http_client_pool`.
 - **A web page to look after it.** Read, edit, compare versions, and find broken links.
+- **Pictures for reference.** Say *"keep this design in saerok"*: a document can show a screen or a design, found by the words that describe it. Saerok keeps a small copy, just large enough for an agent to rebuild the screen from. The original stays with you.
 - **One memory for all your devices**, if you use [Tailscale](https://tailscale.com). No password, no open port.
 - **Yours to take away.** `saerok export` writes everything out as plain Markdown, and `saerok backup` copies the whole database, history included.
 
@@ -110,6 +111,7 @@ The first two parts are the owner and name of the repository. The agent takes th
 | `saerok serve` | Share the database and the web page with your devices over Tailscale, until you stop it |
 | `saerok service install` | Keep `saerok serve` running in the background, also after a restart. `status`, `stop`, `start`, `restart` and `uninstall` go with it |
 | `saerok search "<question>"` | Search from the terminal |
+| `saerok image <file>` | Keep a small copy of a picture and print the line that shows it in a document. Agents use this, or the server's address, by themselves |
 | `saerok import --into owner/repo <folder>` | Add Markdown files laid out in the folders above |
 | `saerok export <folder>` | Write every document out as Markdown |
 | `saerok backup --keep 30 <folder>` | Copy the whole database, check the copy, and keep the newest 30. Safe while others use it |
@@ -118,6 +120,8 @@ The first two parts are the owner and name of the repository. The agent takes th
 | `saerok path` | Show where the database is |
 
 The database is one file, readable only by you. Set `SAEROK_DB` to keep it somewhere else. Do not put it on a network drive or in a synced folder: SQLite needs a local disk.
+
+A picture is kept at 768 pixels on its longer side, as a JPEG of some 15 to 60 KB, in the same file as the documents. All together may take 100 MB. One that no document shows any more is removed after 90 days.
 
 ## The reminders
 
@@ -142,7 +146,7 @@ After that the reminders use no network. They read the address of the git remote
 
 Saerok has no account, no telemetry, and no server of ours. Nothing reaches the author.
 
-- **What is kept:** the documents your agent or you save, with their history, who changed them and why, and which document answered which question. They are in one database file on your computer, or on the server you run yourself. A server also keeps the name and Tailscale account of each person and device that uses it, and when a device was first and last seen. The plugin does not record your conversations.
+- **What is kept:** the documents your agent or you save, with their pictures and history, who changed them and why, and which document answered which question. They are in one database file on your computer, or on the server you run yourself. A server also keeps the name and Tailscale account of each person and device that uses it, and when a device was first and last seen. The plugin does not record your conversations.
 - **Who sees it:** what your agent reads from Saerok becomes part of its conversation, so it goes to the provider of the model you use, like any file the agent opens. With `saerok serve`, the people you let in see it too.
 - **What goes over the network:** the download from GitHub, and with `saerok serve` the traffic between your own devices over Tailscale.
 - **How long:** until you erase it. Moving a document to the archive keeps it. An admin can erase one for good on the web page; backups and exports you made earlier still have it. Deleting the database file (`saerok path` shows it) removes everything.

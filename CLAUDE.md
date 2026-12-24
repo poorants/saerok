@@ -2,10 +2,11 @@
 
 - Build and test: `CGO_ENABLED=0 go build ./cmd/saerok`, `go vet ./...`, `go test ./...`. The program must stay one static binary, so no cgo.
 - `internal/text` holds everything that decides ranking terms and knows nothing about storage. A second database backend must reuse it.
-- `docs`, `revisions`, `aliases`, `members`, `votes` and `owners` hold what exists nowhere else: never drop or rewrite them in a migration. The rest of the database is derived.
+- `docs`, `revisions`, `aliases`, `members`, `votes`, `owners` and `images` hold what exists nowhere else: never drop or rewrite them in a migration. The rest of the database is derived.
 - The store has one connection. Read all rows (`collect`) before the next query, or it deadlocks.
 - A ranking change needs `TestSearchQuality` numbers from before and after in the pull request (`go test ./internal/store -run Quality -v`).
 - Schema changes are appended to `migrations`; one that has been released is never edited.
+- The size and quality in `internal/store/images.go` were measured: fresh Claude sessions read made-up screens at each size and were scored against what is on them. At 768 pixels layout and colours are right and nearly all text is; at 640 small text goes, at 512 most of it. Measure again before changing them.
 - Agents have no delete tool on purpose: documents move to archives. Only an admin erases, on the web page, for something that must not be kept.
 - `internal/web` is plain templates and one small script, embedded in the program. Its content policy allows nothing inline and nothing from another site.
 - `cmd/saerok/serve.go` looks up the caller's role on every request. `saerok ui` has no roles: its one-time link lets in the person at the computer.

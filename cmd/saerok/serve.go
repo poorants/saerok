@@ -132,7 +132,7 @@ func userOf(r *http.Request) web.User {
 // owner, or someone the owner let in.
 func shared(s *store.Store, owner, address string) func(http.ResponseWriter, *http.Request, tailnet.Caller) {
 	door := &door{refused: map[string]web.Refusal{}, seen: map[string]time.Time{}}
-	tools := mcpserver.New(s, version)
+	tools := mcpserver.New(s, version, `curl -sS --fail-with-body --data-binary "@FILE" -H "Content-Type: application/octet-stream" `+address+"/image")
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", http.MaxBytesHandler(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		u := userOf(r)

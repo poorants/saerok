@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -139,6 +140,22 @@ func Inspect(ctx context.Context, file string) (Contents, error) {
 		}
 		if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
 			return c, err
+		}
+	}
+	if schema < 4 {
+		return c, nil
+	}
+	ids, err := collect(ctx, db, scanString, "SELECT id FROM images")
+	if err != nil {
+		return c, err
+	}
+	for _, id := range ids {
+		var b []byte
+		if err := db.QueryRowContext(ctx, "SELECT jpeg FROM images WHERE id = ?", id).Scan(&b); err != nil {
+			return c, err
+		}
+		if !strings.HasPrefix(hash(string(b)), id) {
+			return c, fmt.Errorf("the file is damaged: image %s is not what was saved", id)
 		}
 	}
 	return c, nil

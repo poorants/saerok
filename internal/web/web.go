@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -79,6 +80,8 @@ func New(c Config) http.Handler {
 	get("/in/{owner}/{repo}", s.repo)
 	get("/doc/{path...}", s.doc)
 	get("/version/{id}/{path...}", s.version)
+	get("/image/{id}", s.image)
+	post(store.Editor, "/image", s.addImage)
 	get("/check", s.check)
 	get("/connect", s.connect)
 	mux.Handle("GET /new", s.serve(store.Editor, s.edit))
@@ -278,6 +281,37 @@ func (s *site) doc(w http.ResponseWriter, r *http.Request, u User) error {
 	return s.show(w, r, u, 200, "doc.html", d.Title, v)
 }
 
+func (s *site) image(w http.ResponseWriter, r *http.Request, _ User) error {
+	b, err := s.Store.ImageData(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable") // the id is made from the picture
+	_, err = w.Write(b)
+	return err
+}
+
+// addImage takes a file from an agent's curl, so it answers in plain text.
+func (s *site) addImage(w http.ResponseWriter, r *http.Request, u User) error {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	b, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "the file is larger than 16 MB", http.StatusRequestEntityTooLarge)
+		return nil
+	}
+	i, err := s.Store.AddImage(r.Context(), b, u.Name)
+	if errors.Is(err, store.ErrImage) {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(w, i.Line())
+	return nil
+}
+
 func (s *site) version(w http.ResponseWriter, r *http.Request, u User) error {
 	p := r.PathValue("path")
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -468,7 +502,16 @@ func (s *site) check(w http.ResponseWriter, r *http.Request, u User) error {
 	if err != nil {
 		return err
 	}
-	return s.show(w, r, u, 200, "check.html", "Links", i)
+	pictures, err := s.Store.Images(r.Context())
+	if err != nil {
+		return err
+	}
+	bytes := 0
+	for _, p := range pictures {
+		bytes += p.Bytes
+	}
+	return s.show(w, r, u, 200, "check.html", "Links", map[string]any{"Links": i, "Pictures": len(pictures),
+		"MB": fmt.Sprintf("%.1f", max(0.1, float64(bytes)/(1<<20))), "Limit": store.MaxImages >> 20, "Nearly": bytes > store.MaxImages/10*8})
 }
 
 func (s *site) connect(w http.ResponseWriter, r *http.Request, u User) error {

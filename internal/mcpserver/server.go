@@ -27,11 +27,15 @@ Nothing is deleted: a finished document is moved to archives, and every replaced
 type Server struct {
 	store   *store.Store
 	version string
+	addFile string
 	recent  recent
 }
 
-// New offers s.
-func New(s *store.Store, version string) *Server { return &Server{store: s, version: version} }
+// New offers s. addFile is the command that adds a picture from a file, with
+// FILE where its name goes.
+func New(s *store.Store, version, addFile string) *Server {
+	return &Server{store: s, version: version, addFile: addFile}
+}
 
 // For builds the tools for one caller. author signs every change; a reader gets
 // only the tools that change nothing.
@@ -72,6 +76,28 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 				s.Vote(ctx, []string{doc.Path}, store.Opened, q, author, "")
 			}
 			return doc, err
+		})
+
+	type imageIn struct {
+		ID string `json:"id,omitempty" jsonschema:"The id from image:<id>. Without it, the tool says how to add a picture"`
+	}
+	about := "Look at a picture that a document shows as ![what it shows](image:<id>). Open one only when its description is not enough."
+	if canWrite {
+		about += " Call it without an id to learn how to add a picture for reference, such as a design."
+	}
+	mcp.AddTool(srv, &mcp.Tool{Name: "brain_image", Description: about, Annotations: read},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in imageIn) (*mcp.CallToolResult, any, error) {
+			if in.ID == "" {
+				if !canWrite {
+					return nil, nil, errors.New("give the id of a picture")
+				}
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: sv.howToAdd()}}}, nil, nil
+			}
+			b, err := s.ImageData(ctx, in.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: b, MIMEType: "image/jpeg"}}}, nil, nil
 		})
 
 	if canWrite {
@@ -115,6 +141,18 @@ func shorten(i store.Integrity, limit int) any {
 	out.Orphans = i.Orphans[:min(limit, len(i.Orphans))]
 	out.WeakNodes = i.WeakNodes[:min(limit, len(i.WeakNodes))]
 	return out
+}
+
+func (sv *Server) howToAdd() string {
+	return `Run this where the file is, with its name for FILE (PNG, JPEG, WebP or GIF):
+
+  ` + sv.addFile + `
+
+It keeps a small copy, enough for an agent to rebuild the screen from but not the original, and prints a line to put into a document with brain_put or brain_patch:
+
+  ![what it shows](image:<id>)
+
+Write between the brackets what a later search would ask for: what the picture shows, its style, and why it was kept. Beside it, say where the original is. A picture that no document shows is removed after a while. Do not add one that shows a password, a key or someone's private data.`
 }
 
 func (sv *Server) addWriting(srv *mcp.Server, author string) {

@@ -55,6 +55,10 @@ func render(docPath, body string, links []store.Link) (template.HTML, []heading,
 			}
 			n.SetAttribute("id", text.NewMultiLineValueFromString(h.ID, text.IdentityDecoder))
 			toc = append(toc, h)
+		case *ast.Image:
+			if id, ok := strings.CutPrefix(n.Destination.Value(src), "image:"); ok {
+				n.Destination = text.NewSingleLineValueFromString("/image/"+url.PathEscape(id), text.IdentityDecoder)
+			}
 		case *ast.Link:
 			if to, ok := docLink(docPath, n.Destination.Value(src)); ok {
 				n.Destination = text.NewSingleLineValueFromString(to, text.IdentityDecoder)

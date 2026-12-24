@@ -33,19 +33,26 @@ func ui(ctx context.Context, s *store.Store, port int, open bool) error {
 	return listen(ctx, l, nil, h)
 }
 
-// program is the command that starts saerok here, for the agent's settings. The
-// name on the PATH outlives an upgrade; where the file really is may not.
+// program is the command that starts saerok here, for the agent's settings.
 func program() string {
-	p, err := exec.LookPath("saerok")
+	p, err := installedProgram()
 	if err != nil {
-		if p, err = os.Executable(); err != nil {
-			return "saerok"
-		}
+		return "saerok"
 	}
-	if p, err = filepath.Abs(p); err != nil || strings.ContainsAny(p, " \t") {
+	if strings.ContainsAny(p, " \t") {
 		return `"` + p + `"`
 	}
 	return p
+}
+
+// addFile is the command that keeps a picture in this very database: an agent's
+// shell may not have the SAEROK_DB its server was started with.
+func addFile(db string) string {
+	c := program() + " image "
+	if os.Getenv("SAEROK_DB") != "" {
+		c += `--db "` + db + `" `
+	}
+	return c + `"FILE"`
 }
 
 // openBrowser hands the browser a file that leads to the link. A link on the
