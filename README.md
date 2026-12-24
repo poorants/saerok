@@ -141,7 +141,7 @@ After that the reminders use no network. They read the address of the git remote
 
 Saerok has no account, no telemetry, and no server of ours. Nothing reaches the author.
 
-- **What is kept:** the documents your agent or you save, with their history, who changed them and why, and which document answered which question. They are in one database file on your computer, or on the server you run yourself. The plugin does not record your conversations.
+- **What is kept:** the documents your agent or you save, with their history, who changed them and why, and which document answered which question. They are in one database file on your computer, or on the server you run yourself. A server also keeps the name and Tailscale account of each person and device that uses it, and when a device was first and last seen. The plugin does not record your conversations.
 - **Who sees it:** what your agent reads from Saerok becomes part of its conversation, so it goes to the provider of the model you use, like any file the agent opens. With `saerok serve`, the people you let in see it too.
 - **What goes over the network:** the download from GitHub, and with `saerok serve` the traffic between your own devices over Tailscale.
 - **How long:** until you erase it. Moving a document to the archive keeps it. An admin can erase one for good on the web page; backups and exports you made earlier still have it. Deleting the database file (`saerok path` shows it) removes everything.
