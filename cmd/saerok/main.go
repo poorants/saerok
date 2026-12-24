@@ -31,6 +31,7 @@ const usage = `saerok keeps what your coding agents learn, and brings it back.
   saerok mcp                          run as a local MCP server (your agent starts this)
   saerok ui                           open the web page for this computer
   saerok serve                        share it with your devices over Tailscale
+  saerok service install              keep "saerok serve" running, also after a restart
   saerok search [--tier N] <question> search from the terminal
   saerok import [--into owner/repo] <folder>
                                       add a folder of Markdown files
@@ -74,6 +75,8 @@ func run(ctx context.Context, args []string) error {
 	keep := fl.Int("keep", 0, "how many backups to leave in the folder; 0 keeps all")
 	all := fl.Bool("all", false, "take documents of every owner")
 	https := fl.Bool("https", false, "serve: use the certificate Tailscale gives this device")
+	db := fl.String("db", "", "serve: the database, before SAEROK_DB")
+	logFile := fl.String("log", "", "serve: write what it says to this file")
 	noOpen := fl.Bool("no-open", false, "only print the link, without opening a browser")
 	switch args[0] {
 	case "version", "--version":
@@ -85,6 +88,12 @@ func run(ctx context.Context, args []string) error {
 	case "hook":
 		hook(os.Stdin, os.Stdout)
 		return nil
+	case "service":
+		file, err := databaseFile()
+		if err != nil {
+			return err
+		}
+		return service(ctx, args[1:], file)
 	case "mcp", "ui", "serve", "search", "import", "export", "backup", "restore", "owners", "path":
 	default:
 		return fmt.Errorf("unknown command %q; see saerok help", args[0])
@@ -95,9 +104,17 @@ func run(ctx context.Context, args []string) error {
 		}
 		return err
 	}
+	if *logFile != "" {
+		if err := logTo(*logFile); err != nil {
+			return err
+		}
+	}
 	file, err := databaseFile()
 	if err != nil {
 		return err
+	}
+	if *db != "" {
+		file = *db
 	}
 	if args[0] == "path" {
 		fmt.Println(file)

@@ -8,6 +8,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +26,8 @@ import (
 
 const defaultPort = 7236
 
+var errTagged = errors.New("this device is tagged, so it belongs to no one; name yourself with --owner you@example.com")
+
 // serve shares the database with the other devices of the tailnet, to agents
 // and as a web page. It listens on the Tailscale address only, never on the
 // local network or the internet.
@@ -36,7 +40,7 @@ func serve(ctx context.Context, s *store.Store, port int, owner string, https bo
 		owner = node.Owner
 	}
 	if owner == "" {
-		return errors.New("this device is tagged, so it belongs to no one; name yourself with --owner you@example.com")
+		return errTagged
 	}
 	if port == 0 {
 		port = defaultPort
@@ -56,14 +60,35 @@ func serve(ctx context.Context, s *store.Store, port int, owner string, https bo
 		return err
 	}
 	address := fmt.Sprintf("%s://%s:%d", scheme, node.Name, port)
-	fmt.Printf(`Saerok is running for %s.
+	fmt.Printf("Saerok is running for %s.\n\n%s", owner, addresses(address))
+	return listen(ctx, l, secure, alive(node.Guard(shared(s, owner, address))))
+}
 
-  Web page   %s
+func addresses(address string) string {
+	return fmt.Sprintf(`  Web page   %s
   Agents     claude mcp add --transport http --scope user saerok %s/mcp
 
 Open the page or run the command on any of your other devices.
-`, owner, address, address)
-	return listen(ctx, l, secure, alive(node.Guard(shared(s, owner, address))))
+`, address, address)
+}
+
+// logTo sends everything this program says to a file, for a system that keeps
+// no output of what it starts. It begins again once the file is large.
+func logTo(file string) error {
+	mode := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	if i, err := os.Stat(file); err == nil && i.Size() > 1<<20 {
+		mode |= os.O_TRUNC
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(file, mode, 0o600)
+	if err != nil {
+		return err
+	}
+	os.Stdout, os.Stderr = f, f
+	log.SetOutput(f)
+	return nil
 }
 
 // alive answers a monitor, on this device too, without saying anything about

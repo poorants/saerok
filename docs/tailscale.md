@@ -21,16 +21,20 @@ Install Tailscale on it and on every device that will use it, and sign in with t
 On the device you chose, [install Saerok](../README.md#start), then run:
 
 ```bash
-saerok serve
+saerok service install
 ```
 
-It prints the address of the web page and the command to use in the next step. It listens on the device's Tailscale address only, so your Wi-Fi and the internet cannot see it.
+On Windows, use a terminal opened with *Run as administrator*. If it does not find `saerok`, the installer printed where the program is: `& "$env:LOCALAPPDATA\Programs\saerok\saerok.exe" service install`.
+
+This starts the server, keeps it running, and brings it back after a restart of the device. It prints the address of the web page and the command to use in the next step. To try it first without setting anything up, run `saerok serve`, and stop it with Ctrl+C.
+
+The server listens on the device's Tailscale address only, so your Wi-Fi and the internet cannot see it.
 
 If you already have documents there, they are shared as they are: `serve` uses the same database as `saerok mcp`.
 
 ## 3. Connect your other devices
 
-On each one, run the command that `saerok serve` printed. The Connect page has it too. It looks like this:
+On each one, run the command that was printed. The Connect page has it too. It looks like this:
 
 ```bash
 claude mcp add --transport http --scope user saerok http://home.tail1234.ts.net:7236/mcp
@@ -56,59 +60,25 @@ On one device, ask the agent: *"Save to saerok that our test server restarts eve
 
 ## Keep it running
 
-### Linux
+| Command | What it does |
+|---|---|
+| `saerok service install` | Set it up and start it. Run it again with other options to change them: `--port`, `--owner`, `--https` |
+| `saerok service status` | Is it running, at which address, and where its log is |
+| `saerok service restart` | Use it after an upgrade |
+| `saerok service stop` | Turn it off. It stays off, also after a restart of the device, until `saerok service start` |
+| `saerok service uninstall` | Remove the service. The documents stay |
 
-Save this as `~/.config/systemd/user/saerok.service`:
+The service shares the database that `saerok path` shows at the moment you install it. It uses what your system has for this, and leaves alone what you set up by hand.
 
-```ini
-[Unit]
-Description=Saerok
+| | What it sets up | When it runs |
+|---|---|---|
+| Linux | A systemd service of your user. As root, one of the system | From the start of the device |
+| macOS | A launch agent | While you are signed in to the Mac |
+| Windows | A task named Saerok in Task Scheduler, which runs as you, without a window and without storing your password | From the start of the device, if Tailscale runs then too |
 
-[Service]
-ExecStart=%h/.local/bin/saerok serve
-Restart=always
-RestartSec=10
+On Windows, Tailscale normally waits until someone signs in. Turn on [Run unattended](https://tailscale.com/kb/1088/run-unattended) in its menu, with the same Windows account, if Saerok should be there before that.
 
-[Install]
-WantedBy=default.target
-```
-
-```bash
-systemctl --user daemon-reload
-systemctl --user enable --now saerok
-loginctl enable-linger    # keep it running while you are signed out
-```
-
-`journalctl --user -u saerok` shows what it says.
-
-### macOS
-
-Save this as `~/Library/LaunchAgents/saerok.plist`, with your own user name in the path:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>saerok</string>
-  <key>ProgramArguments</key>
-  <array><string>/Users/YOU/.local/bin/saerok</string><string>serve</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardErrorPath</key><string>/tmp/saerok.log</string>
-</dict>
-</plist>
-```
-
-```bash
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/saerok.plist
-```
-
-It runs while you are signed in to the Mac.
-
-### Windows
-
-Open Task Scheduler and create a task that starts `saerok.exe` with the argument `serve` when you sign in.
+With Homebrew, `brew services start saerok` does the same. Use one or the other. Without systemd, for example in a container, let whatever starts your other programs run `saerok serve`.
 
 ## Who can get in
 
@@ -132,13 +102,13 @@ Under **Whose repositories** on the same page you can name the GitHub accounts a
 
 A role covers every document. Each change records the account that made it, and earlier versions are kept.
 
-If the sharing device itself is tagged, it has no owner. Name one: `saerok serve --owner you@example.com`.
+If the sharing device itself is tagged, it has no owner. Name one: `saerok service install --owner you@example.com`.
 
 A device signed in as you is trusted as you, including anyone else who uses that device. The People page lists the devices that have connected. Remove a lost one in the [Tailscale admin console](https://login.tailscale.com/admin/machines); Saerok notices within a minute.
 
 Tailscale encrypts everything between the devices, which is why the address starts with `http://`. That is fine for this address and only for it.
 
-If you want `https://` anyway, turn on [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) for your tailnet and run `sudo tailscale set --operator=$USER` once on the sharing device. Then start with `saerok serve --https`. The full name of the device appears in a public list of certificates.
+If you want `https://` anyway, turn on [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) for your tailnet and run `sudo tailscale set --operator=$USER` once on the sharing device. Then run `saerok service install --https`. The full name of the device appears in a public list of certificates.
 
 `/healthz` answers `ok` to anyone who can reach the server, for a program that watches whether it runs.
 
@@ -194,7 +164,7 @@ To go back to a backup:
 saerok restore ~/saerok-backups/saerok-20260301T033000Z.db
 ```
 
-`serve` can keep running. What was there before is saved next to the database, in `before-restore`, so a restore can be undone. The list of people goes back as well: check the People page for anyone you had removed since. A document you erased for good is still in the backups made before that; delete those files too if it must be gone.
+The server can keep running. What was there before is saved next to the database, in `before-restore`, so a restore can be undone. The list of people goes back as well: check the People page for anyone you had removed since. A document you erased for good is still in the backups made before that; delete those files too if it must be gone.
 
 `saerok export <folder>` is something else: only the current documents, as Markdown files for people and other programs.
 
@@ -203,7 +173,8 @@ saerok restore ~/saerok-backups/saerok-20260301T033000Z.db
 | Message | What to do |
 |---|---|
 | `Tailscale is not connected` | Run `tailscale up` on the sharing device |
-| `address already in use` | Another `saerok serve` is running, or choose another port with `--port` |
+| `address already in use` | Another `saerok serve` or the service is running, or choose another port with `--port` |
 | `This Saerok belongs to …` | The device is signed in as someone else, or tagged. Sign in as you, or let it in on the People page |
-| `this device is tagged` | Name the owner: `saerok serve --owner you@example.com` |
+| `this device is tagged` | Name the owner: `--owner you@example.com`, after `saerok serve` or `saerok service install` |
+| `nothing answers at …` | The log, named below the message, says why it did not start |
 | The agent cannot connect | Open the address with `curl` on that device. A timeout means Tailscale is off on one side, or your tailnet's [access rules](https://tailscale.com/kb/1018/acls) block the port |

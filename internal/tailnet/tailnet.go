@@ -58,7 +58,11 @@ func tailscale(ctx context.Context, args ...string) ([]byte, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, name, args...).Output()
+	cmd := exec.CommandContext(ctx, name, args...)
+	// The Mac app is also the command line program, and without a terminal, as
+	// in a background service, it takes itself for the app.
+	cmd.Env = append(os.Environ(), "TAILSCALE_BE_CLI=1")
+	out, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		err = fmt.Errorf("tailscale %s: %s", args[0], strings.TrimSpace(string(exit.Stderr)))

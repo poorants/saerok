@@ -48,7 +48,7 @@ brew install poorants/tap/saerok
 claude mcp add --scope user saerok -- "$(brew --prefix)/bin/saerok" mcp
 ```
 
-The two scripts above check the download and print the command that connects Claude Code. Run them again to upgrade. On anything else, build it with [Go](https://go.dev/dl/) 1.26 or newer: clone this repository and run `go install ./cmd/saerok`.
+The two scripts above check the download and print the command that connects Claude Code. Run them again to upgrade, and then `saerok service restart` on a [server](docs/tailscale.md). On anything else, build it with [Go](https://go.dev/dl/) 1.26 or newer: clone this repository and run `go install ./cmd/saerok`.
 
 Then add the plugin. It reminds Claude to search before it investigates, and to save what is worth keeping when you wrap up:
 
@@ -82,8 +82,8 @@ Say these to your agent in a git repository that has a remote:
 
 | | On one computer | One server for all your devices |
 |---|---|---|
-| Start | Your agent starts it | `saerok serve` on the device that stays on |
-| Web page | `saerok ui` | The address `serve` prints |
+| Start | Your agent starts it | `saerok service install` on the device that stays on |
+| Web page | `saerok ui` | The address it prints |
 | Who gets in | You, on that computer | You, and the people you let in on the People page |
 | Sign-in | None | Tailscale already knows who is calling |
 
@@ -107,7 +107,8 @@ The first two parts are the owner and name of the repository. The agent takes th
 |---|---|
 | `saerok mcp` | The MCP server. Your agent starts it |
 | `saerok ui` | Open the web page for this computer |
-| `saerok serve` | Share the database and the web page with your devices over Tailscale |
+| `saerok serve` | Share the database and the web page with your devices over Tailscale, until you stop it |
+| `saerok service install` | Keep `saerok serve` running in the background, also after a restart. `status`, `stop`, `start`, `restart` and `uninstall` go with it |
 | `saerok search "<question>"` | Search from the terminal |
 | `saerok import --into owner/repo <folder>` | Add Markdown files laid out in the folders above |
 | `saerok export <folder>` | Write every document out as Markdown |
