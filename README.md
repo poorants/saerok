@@ -53,8 +53,7 @@ The two scripts above check the download and print the command that connects Cla
 Then add the plugin. It reminds Claude to search before it investigates, and to save what is worth keeping when you wrap up:
 
 ```bash
-claude plugin marketplace add poorants/saerok
-claude plugin install saerok@saerok
+claude plugin install saerok --marketplace poorants/saerok
 ```
 
 Restart Claude Code and tell it something worth keeping: *"Save to saerok why we chose SQLite."* In another session, ask about it.
