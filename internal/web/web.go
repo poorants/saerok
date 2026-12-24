@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/poorants/saerok/internal/store"
 )
@@ -91,6 +92,7 @@ func New(c Config) http.Handler {
 		mux.Handle("GET /people", s.serve(store.Admin, s.people))
 		post(store.Admin, "/people", s.setMember)
 		post(store.Admin, "/people/remove", s.removeMember)
+		post(store.Admin, "/people/owners", s.setOwners)
 	}
 	mux.Handle("GET /assets/", http.FileServerFS(files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -486,8 +488,12 @@ func (s *site) showPeople(w http.ResponseWriter, r *http.Request, u User, status
 	if err != nil {
 		return err
 	}
+	owners, err := s.Store.Owners(r.Context())
+	if err != nil {
+		return err
+	}
 	return s.show(w, r, u, status, "people.html", "People and devices", map[string]any{"Owner": s.Owner, "Members": members,
-		"Devices": devices, "Refusals": s.Refusals(), "Problem": problem, "Roles": []string{store.Viewer, store.Editor, store.Admin}})
+		"Devices": devices, "Refusals": s.Refusals(), "Problem": problem, "Owners": strings.Join(owners, ", "), "Roles": []string{store.Viewer, store.Editor, store.Admin}})
 }
 
 func (s *site) setMember(w http.ResponseWriter, r *http.Request, u User) error {
@@ -501,6 +507,15 @@ func (s *site) setMember(w http.ResponseWriter, r *http.Request, u User) error {
 func (s *site) removeMember(w http.ResponseWriter, r *http.Request, _ User) error {
 	if err := s.Store.RemoveMember(r.Context(), r.FormValue("id")); err != nil {
 		return err
+	}
+	http.Redirect(w, r, "/people", http.StatusSeeOther)
+	return nil
+}
+
+func (s *site) setOwners(w http.ResponseWriter, r *http.Request, u User) error {
+	names := strings.FieldsFunc(r.FormValue("owners"), func(c rune) bool { return c == ',' || unicode.IsSpace(c) })
+	if err := s.Store.SetOwners(r.Context(), names); err != nil {
+		return s.showPeople(w, r, u, http.StatusBadRequest, err.Error())
 	}
 	http.Redirect(w, r, "/people", http.StatusSeeOther)
 	return nil

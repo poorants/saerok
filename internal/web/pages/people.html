@@ -24,6 +24,14 @@
   <p class="quiet">A viewer searches and reads. An editor also writes. An admin also erases, and manages this page.</p>
 </section>
 <section>
+  <h2>Whose repositories</h2>
+  <form method="post" action="/people/owners" class="fields">
+    <label class="grow">Only take documents of these GitHub accounts or organizations<input name="owners" value="{{$d.Owners}}" placeholder="everyone's" autocomplete="off" spellcheck="false"></label>
+    <button>Save</button>
+  </form>
+  <p class="quiet">Keeps knowledge from another place, such as an employer's repository, from being saved here by accident. Leave it empty to take everything. Documents that are already here stay.</p>
+</section>
+<section>
   <h2>Devices</h2>
   {{if $d.Devices}}<ul class="rows">{{range $d.Devices}}<li><div><b>{{.Name}}</b><small>{{.Login}}</small></div><small>{{template "time" .LastSeen}}</small></li>{{end}}</ul>
   <p class="quiet">Every device that has used this server. To shut one out, remove it in the <a href="https://login.tailscale.com/admin/machines" rel="noreferrer">Tailscale console</a>.</p>

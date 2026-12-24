@@ -122,6 +122,12 @@ func TestWriteAndManage(t *testing.T) {
 	want(code, body, at, 200, "alice@example.com")
 	code, body, at = b.post("/people", "id", "nobody", "role", "viewer")
 	want(code, body, at, 400, "not a Tailscale account")
+	code, body, at = b.post("/people/owners", "owners", "Acme, me")
+	want(code, body, at, 200, `value="acme, me"`)
+	code, body, at = b.post("/people/owners", "owners", "a/b")
+	want(code, body, at, 400, "cannot be the owner")
+	code, body, at = b.post("/people/owners", "owners", " ")
+	want(code, body, at, 200, `value=""`)
 	for _, p := range []string{"/changes", "/check", "/connect", "/new"} {
 		code, body, at = b.get(p)
 		want(code, body, at, 200)

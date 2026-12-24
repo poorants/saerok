@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 
@@ -34,11 +35,22 @@ const usage = `saerok keeps what your coding agents learn, and brings it back.
   saerok import [--into owner/repo] <folder>
                                       add a folder of Markdown files
   saerok export <folder>              write every document out as Markdown
+  saerok backup [--keep N] <folder>   copy the whole database, history included
+  saerok restore <file>               go back to a backup
+  saerok owners [--all | name ...]    show or set whose repositories it takes
+  saerok hook                         answer a Claude Code hook (the plugin runs this)
   saerok path                         show where the database is
   saerok version
 
 The database is one SQLite file. Set SAEROK_DB to keep it somewhere else.
 `
+
+func init() {
+	// "go install …@v1.2.3" sets no version, but records which one it built.
+	if b, ok := debug.ReadBuildInfo(); ok && version == "dev" && strings.HasPrefix(b.Main.Version, "v") {
+		version = b.Main.Version
+	}
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -59,6 +71,8 @@ func run(ctx context.Context, args []string) error {
 	into := fl.String("into", "", "owner/repo to file the documents under")
 	port := fl.Int("port", 0, "port to use (serve: 7236, ui: any free one)")
 	owner := fl.String("owner", "", "the Tailscale account that owns the server, if this device is tagged")
+	keep := fl.Int("keep", 0, "how many backups to leave in the folder; 0 keeps all")
+	all := fl.Bool("all", false, "take documents of every owner")
 	noOpen := fl.Bool("no-open", false, "only print the link, without opening a browser")
 	switch args[0] {
 	case "version", "--version":
@@ -67,7 +81,10 @@ func run(ctx context.Context, args []string) error {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil
-	case "mcp", "ui", "serve", "search", "import", "export", "path":
+	case "hook":
+		hook(os.Stdin, os.Stdout)
+		return nil
+	case "mcp", "ui", "serve", "search", "import", "export", "backup", "restore", "owners", "path":
 	default:
 		return fmt.Errorf("unknown command %q; see saerok help", args[0])
 	}
@@ -85,8 +102,17 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println(file)
 		return nil
 	}
-	if (args[0] == "import" || args[0] == "export") && fl.NArg() != 1 {
-		return fmt.Errorf("%s needs one folder", args[0])
+	switch args[0] {
+	case "import", "export", "backup", "restore":
+		if fl.NArg() != 1 {
+			return fmt.Errorf("%s needs one file or folder", args[0])
+		}
+	}
+	if args[0] == "backup" {
+		// Opening would create it, and a timer would then keep empty backups.
+		if _, err := os.Stat(file); err != nil {
+			return fmt.Errorf("there is no database to back up: %w", err)
+		}
 	}
 	s, err := store.Open(ctx, file)
 	if err != nil {
@@ -108,6 +134,16 @@ func run(ctx context.Context, args []string) error {
 		return search(ctx, s, strings.Join(fl.Args(), " "), *tier)
 	case "import":
 		return importTree(ctx, s, fl.Arg(0), *into)
+	case "backup":
+		to, c, err := s.Backup(ctx, fl.Arg(0), *keep)
+		if to != "" {
+			fmt.Printf("%s: %d documents, %d earlier versions, checked\n", to, c.Documents, c.Revisions)
+		}
+		return err
+	case "restore":
+		return restore(ctx, s, file, fl.Arg(0))
+	case "owners":
+		return owners(ctx, s, fl.Args(), *all)
 	default:
 		return exportTree(ctx, s, fl.Arg(0))
 	}
@@ -166,6 +202,51 @@ func search(ctx context.Context, s *store.Store, q string, tier int) error {
 	if len(res.Hits) == 0 {
 		fmt.Println("Nothing found.")
 	}
+	return nil
+}
+
+// restore first saves what it is about to replace.
+func restore(ctx context.Context, s *store.Store, file, from string) error {
+	a, err := os.Stat(from)
+	if err != nil {
+		return err
+	}
+	if b, err := os.Stat(file); err == nil && os.SameFile(a, b) {
+		return errors.New("that is the database itself, not a backup")
+	}
+	if _, err := store.Inspect(ctx, from); err != nil {
+		return err
+	}
+	old, _, err := s.Backup(ctx, filepath.Join(filepath.Dir(file), "before-restore"), 0)
+	if err != nil {
+		return fmt.Errorf("nothing was changed, because the current database could not be saved first: %w", err)
+	}
+	c, err := s.Restore(ctx, from)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Restored %d documents and %d earlier versions.\nWhat was there before is in %s\n", c.Documents, c.Revisions, old)
+	return nil
+}
+
+func owners(ctx context.Context, s *store.Store, names []string, all bool) error {
+	if all && len(names) > 0 {
+		return errors.New("give names or --all, not both")
+	}
+	if all || len(names) > 0 {
+		if err := s.SetOwners(ctx, names); err != nil {
+			return err
+		}
+	}
+	names, err := s.Owners(ctx)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		fmt.Println("Documents of every owner are taken.")
+		return nil
+	}
+	fmt.Println("Only documents of these owners are taken:", strings.Join(names, ", "))
 	return nil
 }
 

@@ -91,8 +91,7 @@ func Open(ctx context.Context, file string) (*Store, error) {
 		return nil, err
 	}
 	f.Close()
-	u := url.URL{Scheme: "file", Opaque: (&url.URL{Path: filepath.ToSlash(file)}).EscapedPath(), RawQuery: "_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open("sqlite", uri(file, "_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"))
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +111,15 @@ func Open(ctx context.Context, file string) (*Store, error) {
 	return s, nil
 }
 
+func uri(file, options string) string {
+	u := url.URL{Scheme: "file", Opaque: (&url.URL{Path: filepath.ToSlash(file)}).EscapedPath(), RawQuery: options}
+	return u.String()
+}
+
+func errNewer(schema int) error {
+	return fmt.Errorf("the database was written by a newer saerok (schema %d, this one knows %d); upgrade saerok", schema, len(migrations))
+}
+
 func busy(err error) bool {
 	var e *sqlite.Error
 	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY
@@ -127,7 +135,7 @@ func (s *Store) migrate(ctx context.Context) error {
 			return err
 		}
 		if v > len(migrations) {
-			return fmt.Errorf("the database was written by a newer saerok (schema %d, this one knows %d); upgrade saerok", v, len(migrations))
+			return errNewer(v)
 		}
 		if v == len(migrations) {
 			return nil
