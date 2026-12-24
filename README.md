@@ -130,7 +130,7 @@ It downloads the matching `saerok` release once and checks it. The reminders the
 
 ## Coming from engram
 
-Saerok grew out of [engram](https://github.com/poorants/engram). `go run ./cmd/engram-import <backup.sql.gz> <new.db>`, in a clone of this repository, reads a backup of an engram server and brings over the documents, their history, former paths and votes. It does not touch engram.
+Saerok grew out of engram, an earlier server that is no longer public. `go run ./cmd/engram-import <backup.sql.gz> <new.db>`, in a clone of this repository, reads a backup of an engram server and brings over the documents, their history, former paths and votes. It does not touch engram.
 
 ## Planned
 
