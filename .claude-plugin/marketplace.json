@@ -11,70 +11,7 @@
     {
       "name": "saerok",
       "description": "Reminds Claude to search your Saerok knowledge base before investigating, and to save what is worth keeping when a session ends. Brings the skill for looking after the documents. Connect the saerok MCP server first.",
-      "source": "./",
-      "strict": false,
-      "skills": [
-        "./skills/saerok"
-      ],
-      "hooks": {
-        "SessionStart": [
-          {
-            "hooks": [
-              {
-                "type": "command",
-                "command": "git",
-                "args": [
-                  "-C",
-                  "${CLAUDE_PLUGIN_ROOT}",
-                  "-c",
-                  "alias.saerok-launch=!sh \"${CLAUDE_PLUGIN_ROOT}/bin/saerok-launch\"",
-                  "saerok-launch",
-                  "hook"
-                ],
-                "timeout": 120
-              }
-            ]
-          }
-        ],
-        "UserPromptSubmit": [
-          {
-            "hooks": [
-              {
-                "type": "command",
-                "command": "git",
-                "args": [
-                  "-C",
-                  "${CLAUDE_PLUGIN_ROOT}",
-                  "-c",
-                  "alias.saerok-launch=!sh \"${CLAUDE_PLUGIN_ROOT}/bin/saerok-launch\"",
-                  "saerok-launch",
-                  "--no-update",
-                  "hook"
-                ]
-              }
-            ]
-          }
-        ],
-        "Stop": [
-          {
-            "hooks": [
-              {
-                "type": "command",
-                "command": "git",
-                "args": [
-                  "-C",
-                  "${CLAUDE_PLUGIN_ROOT}",
-                  "-c",
-                  "alias.saerok-launch=!sh \"${CLAUDE_PLUGIN_ROOT}/bin/saerok-launch\"",
-                  "saerok-launch",
-                  "--no-update",
-                  "hook"
-                ]
-              }
-            ]
-          }
-        ]
-      }
+      "source": "./"
     }
   ]
 }

@@ -8,7 +8,7 @@ sys.stdout.reconfigure(encoding="utf-8")  # Windows has another default
 repo = pathlib.Path(__file__).resolve().parent.parent
 work = pathlib.Path(tempfile.mkdtemp())
 root, data = work / "the plugin", work / "its data"
-for d in ("bin", ".claude-plugin", "skills"):
+for d in (".claude-plugin", "hooks", "skills"):
     shutil.copytree(repo / d, root / d)
 (root / "saerok.version").write_text(version + "\n")
 
@@ -21,7 +21,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(repo / "dist")))
 threading.Thread(target=web.serve_forever, daemon=True).start()
-launcher = root / "bin" / "saerok-launch"
+launcher = root / "hooks" / "saerok-launch"
 text = launcher.read_text(encoding="utf-8")
 real = "https://github.com/$repo/releases/download/$pin"
 assert text.count(real) == 1
@@ -33,7 +33,7 @@ def point(to):
     launcher.chmod(0o755)
 
 
-hooks = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))["plugins"][0]["hooks"]
+hooks = json.loads((root / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
 project = work / "project"
 subprocess.run(["git", "init", "-q", str(project)], check=True)
 subprocess.run(["git", "-C", str(project), "remote", "add", "origin", "https://github.com/acme/web.git"], check=True)
