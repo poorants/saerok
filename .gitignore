@@ -1,4 +1,5 @@
 /saerok
 /dist/
+/bottles/
 *.db
 *.db-*

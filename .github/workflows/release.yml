@@ -14,9 +14,57 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: sh scripts/dist.sh "$GITHUB_REF_NAME"
-      - run: sh scripts/formula.sh "$GITHUB_REF_NAME" > dist/saerok.rb
       - run: |
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $pre dist/* install.sh install.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sums
+          path: dist/SHA256SUMS
+          retention-days: 1
+  # Homebrew uses a bottle on the system it was made on and on newer ones, so
+  # the oldest macOS runner makes it.
+  bottle:
+    needs: release
+    strategy:
+      matrix:
+        os: [macos-15, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: sums
+          path: dist
+      - run: |
+          export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
+          command -v brew >/dev/null || NONINTERACTIVE=1 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          sh scripts/bottle.sh "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bottle-${{ matrix.os }}
+          path: bottles
+          retention-days: 1
+  formula:
+    needs: bottle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: sums
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bottle-*
+          merge-multiple: true
+          path: bottles
+      - run: |
+          sh scripts/formula.sh "$GITHUB_REF_NAME" > saerok.rb
+          gh release upload "$GITHUB_REF_NAME" saerok.rb bottles/*.tar.gz
         env:
           GH_TOKEN: ${{ github.token }}

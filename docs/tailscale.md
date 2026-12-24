@@ -128,6 +128,8 @@ To let someone in, open the web page from another of your devices, go to **Peopl
 | Editor | Also write, edit and archive |
 | Admin | Also erase documents for good, and manage people |
 
+Under **Whose repositories** on the same page you can name the GitHub accounts and organizations whose documents this server takes. An agent working in any other repository, such as an employer's, is then refused when it tries to save.
+
 A role covers every document. Each change records the account that made it, and earlier versions are kept.
 
 If the sharing device itself is tagged, it has no owner. Name one: `saerok serve --owner you@example.com`.
@@ -141,10 +143,56 @@ Tailscale encrypts everything between the devices, which is why the address star
 Everything is now in one place, so keep a copy somewhere else. This is safe while Saerok is running:
 
 ```bash
-saerok export ~/saerok-backup
+saerok backup --keep 30 ~/saerok-backups
 ```
 
-It writes the current documents as Markdown, without their earlier versions or the list of people. The folder must be empty or new.
+It copies the whole database into one new file: documents, their earlier versions, and the list of people. It checks the copy, and leaves the newest 30.
+
+To run it every night on Linux, save this as `~/.config/systemd/user/saerok-backup.service`:
+
+```ini
+[Unit]
+Description=Back up Saerok
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/saerok backup --keep 30 %h/saerok-backups
+```
+
+and this as `~/.config/systemd/user/saerok-backup.timer`:
+
+```ini
+[Unit]
+Description=Back up Saerok every night
+
+[Timer]
+OnCalendar=03:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now saerok-backup.timer
+```
+
+A copy on the same disk does not survive that disk. Copy the folder to another device too, for example from your laptop:
+
+```bash
+rsync -a home:saerok-backups/ ~/saerok-backups/
+```
+
+To go back to a backup:
+
+```bash
+saerok restore ~/saerok-backups/saerok-20260301T033000Z.db
+```
+
+`serve` can keep running. What was there before is saved next to the database, in `before-restore`, so a restore can be undone. The list of people goes back as well: check the People page for anyone you had removed since. A document you erased for good is still in the backups made before that; delete those files too if it must be gone.
+
+`saerok export <folder>` is something else: only the current documents, as Markdown files for people and other programs.
 
 ## When it does not work
 
