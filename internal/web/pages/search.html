@@ -1,0 +1,13 @@
+{{define "body"}}{{$q := .Q}}
+<h1 class="quiet-title">{{len .Data.Hits}} document{{if ne (len .Data.Hits) 1}}s{{end}} for “{{.Q}}”</h1>
+{{range .Data.Hits}}
+<article class="hit">
+  <h2><a href="{{doc .Path}}">{{.Title}}</a></h2>
+  {{if ne .HeadingPath .Title}}<small>{{.HeadingPath}}</small>{{end}}
+  <p>{{mark .Text $q}}</p>
+  <small class="path">{{.Path}}</small>
+</article>
+{{else}}
+<div class="empty"><p>No document has these words. Try fewer, or the name something goes by in the code.</p></div>
+{{end}}
+{{end}}

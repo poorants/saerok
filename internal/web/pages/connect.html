@@ -1,0 +1,20 @@
+{{define "body"}}
+<h1>Connect</h1>
+{{if .Data.Address}}
+<p class="lead">Run this once on each device. It has to be in your Tailscale network, and nothing else needs to be installed on it.</p>
+{{template "command" (print "claude mcp add --transport http --scope user saerok " .Data.Address)}}
+<p class="quiet">For another agent, add a remote (HTTP) MCP server with this address. It needs no key.</p>
+{{template "command" .Data.Address}}
+<h2>On the server itself</h2>
+<p>An agent on the machine that runs Saerok uses the database directly.</p>
+{{template "command" (print "claude mcp add --scope user saerok -- " .Data.Program " mcp")}}
+{{else}}
+<p class="lead">Run this once, then restart Claude Code.</p>
+{{template "command" (print "claude mcp add --scope user saerok -- " .Data.Program " mcp")}}
+<p class="quiet">Any other agent that can start a local MCP server works too. The command is <code>{{.Data.Program}} mcp</code>.</p>
+<h2>Use it from your other devices</h2>
+<p>With <a href="https://tailscale.com" rel="noreferrer">Tailscale</a>, one machine can keep these documents for all of your devices. On the machine that stays on, run:</p>
+{{template "command" "saerok serve"}}
+{{end}}
+{{end}}
+{{define "command"}}<div class="command"><code>{{.}}</code><button type="button" class="plain" data-copy="{{.}}">Copy</button></div>{{end}}

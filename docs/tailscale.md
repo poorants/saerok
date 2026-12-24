@@ -1,0 +1,157 @@
+# One Saerok for all your devices
+
+Your laptop's agent learns something in the morning, and your desktop's agent knows it in the afternoon. One device keeps the database, and the others reach it over [Tailscale](https://tailscale.com), a private network between your own devices.
+
+There is no password to create and no port to open on your router. Tailscale already knows whose device is calling. Saerok lets in yours, and the people you add.
+
+```text
+laptop    Claude Code ──┐
+                        ├── Tailscale ──▶ home server: saerok serve ── saerok.db
+desktop   Claude Code ──┘                              saerok mcp   ──┘
+```
+
+## 1. Choose the device that keeps the database
+
+Pick one that stays on: a home server, a small cloud machine, a desktop that does not sleep. While it is off, the other devices cannot read or save anything.
+
+Install Tailscale on it and on every device that will use it, and sign in with the same account everywhere. `tailscale status` should list them all.
+
+## 2. Start sharing
+
+On the device you chose, [install Saerok](../README.md#start), then run:
+
+```bash
+saerok serve
+```
+
+It prints the address of the web page and the command to use in the next step. It listens on the device's Tailscale address only, so your Wi-Fi and the internet cannot see it.
+
+If you already have documents there, they are shared as they are: `serve` uses the same database as `saerok mcp`.
+
+## 3. Connect your other devices
+
+On each one, run the command that `saerok serve` printed. The Connect page has it too. It looks like this:
+
+```bash
+claude mcp add --transport http --scope user saerok http://home.tail1234.ts.net:7236/mcp
+```
+
+If that device already had a local Saerok, remove it first with `claude mcp remove --scope user saerok`. Its documents stay in its own database. To move them over, run `saerok export notes` there, copy the `notes` folder to the sharing device, and run `saerok import notes` on it.
+
+The other devices need only Tailscale and an agent, not the `saerok` program.
+
+## 4. Connect the sharing device itself
+
+An agent on this device uses the database directly, not the network address:
+
+```bash
+claude mcp add --scope user saerok -- "$(command -v saerok)" mcp
+```
+
+Both can run at the same time.
+
+## 5. Check it
+
+On one device, ask the agent: *"Save to saerok that our test server restarts every Sunday."* On another, ask: *"When does the test server restart?"* The web page shows the new document under the latest changes, on your phone as well.
+
+## Keep it running
+
+### Linux
+
+Save this as `~/.config/systemd/user/saerok.service`:
+
+```ini
+[Unit]
+Description=Saerok
+
+[Service]
+ExecStart=%h/.local/bin/saerok serve
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now saerok
+loginctl enable-linger    # keep it running while you are signed out
+```
+
+`journalctl --user -u saerok` shows what it says.
+
+### macOS
+
+Save this as `~/Library/LaunchAgents/saerok.plist`, with your own user name in the path:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>saerok</string>
+  <key>ProgramArguments</key>
+  <array><string>/Users/YOU/.local/bin/saerok</string><string>serve</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>/tmp/saerok.log</string>
+</dict>
+</plist>
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/saerok.plist
+```
+
+It runs while you are signed in to the Mac.
+
+### Windows
+
+Open Task Scheduler and create a task that starts `saerok.exe` with the argument `serve` when you sign in.
+
+## Who can get in
+
+| Who is calling | Result |
+|---|---|
+| Your other devices, signed in to Tailscale as you | Allowed, as the owner |
+| Someone else in your tailnet, or a person you shared the server with | Refused, until you let them in |
+| A [tagged](https://tailscale.com/kb/1068/tags) device, such as a build machine | Refused, until you let its tag in |
+| Another website open in a browser on your device | Refused |
+| Programs on the sharing device itself | Refused: use `saerok mcp` and `saerok ui` there |
+
+To let someone in, open the web page from another of your devices, go to **People**, and add their Tailscale account or a tag such as `tag:ci`. Someone who already tried and was refused is listed there. Changes count at once.
+
+| Role | Can |
+|---|---|
+| Viewer | Search and read |
+| Editor | Also write, edit and archive |
+| Admin | Also erase documents for good, and manage people |
+
+A role covers every document. Each change records the account that made it, and earlier versions are kept.
+
+If the sharing device itself is tagged, it has no owner. Name one: `saerok serve --owner you@example.com`.
+
+A device signed in as you is trusted as you, including anyone else who uses that device. The People page lists the devices that have connected. Remove a lost one in the [Tailscale admin console](https://login.tailscale.com/admin/machines); Saerok notices within a minute.
+
+Tailscale encrypts everything between the devices, which is why the address starts with `http://`. That is fine for this address and only for it.
+
+## Backup
+
+Everything is now in one place, so keep a copy somewhere else. This is safe while Saerok is running:
+
+```bash
+saerok export ~/saerok-backup
+```
+
+It writes the current documents as Markdown, without their earlier versions or the list of people. The folder must be empty or new.
+
+## When it does not work
+
+| Message | What to do |
+|---|---|
+| `Tailscale is not connected` | Run `tailscale up` on the sharing device |
+| `address already in use` | Another `saerok serve` is running, or choose another port with `--port` |
+| `This Saerok belongs to …` | The device is signed in as someone else, or tagged. Sign in as you, or let it in on the People page |
+| `this device is tagged` | Name the owner: `saerok serve --owner you@example.com` |
+| The agent cannot connect | Open the address with `curl` on that device. A timeout means Tailscale is off on one side, or your tailnet's [access rules](https://tailscale.com/kb/1018/acls) block the port |

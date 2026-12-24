@@ -1,0 +1,170 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/poorants/saerok/internal/mcpserver"
+	"github.com/poorants/saerok/internal/store"
+	"github.com/poorants/saerok/internal/tailnet"
+	"github.com/poorants/saerok/internal/web"
+)
+
+const defaultPort = 7236
+
+// serve shares the database with the other devices of the tailnet, to agents
+// and as a web page. It listens on the Tailscale address only, never on the
+// local network or the internet.
+func serve(ctx context.Context, s *store.Store, port int, owner string) error {
+	node, err := tailnet.Self(ctx)
+	if err != nil {
+		return err
+	}
+	if owner = strings.ToLower(owner); owner == "" {
+		owner = node.Owner
+	}
+	if owner == "" {
+		return errors.New("this device is tagged, so it belongs to no one; name yourself with --owner you@example.com")
+	}
+	if port == 0 {
+		port = defaultPort
+	}
+	l, err := net.Listen("tcp", net.JoinHostPort(node.Addr.String(), strconv.Itoa(port)))
+	if err != nil {
+		return err
+	}
+	address := fmt.Sprintf("http://%s:%d", node.Name, port)
+	fmt.Printf(`Saerok is running for %s.
+
+  Web page   %s
+  Agents     claude mcp add --transport http --scope user saerok %s/mcp
+
+Open the page or run the command on any of your other devices.
+`, owner, address, address)
+	return listen(ctx, l, node.Guard(shared(s, owner, address)))
+}
+
+func listen(ctx context.Context, l net.Listener, h http.Handler) error {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	go func() {
+		<-ctx.Done()
+		stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(stop)
+	}()
+	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+type userKey struct{}
+
+func userOf(r *http.Request) web.User {
+	u, _ := r.Context().Value(userKey{}).(web.User)
+	return u
+}
+
+// shared answers a device of the tailnet, once it is clear whose it is: the
+// owner, or someone the owner let in.
+func shared(s *store.Store, owner, address string) func(http.ResponseWriter, *http.Request, tailnet.Caller) {
+	door := &door{refused: map[string]web.Refusal{}, seen: map[string]time.Time{}}
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", http.MaxBytesHandler(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		u := userOf(r)
+		return mcpserver.New(s, version, u.Name, web.Allows(u.Role, store.Editor))
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}), 16<<20))
+	mux.Handle("/", web.New(web.Config{Store: s, Version: version, Program: program(), User: userOf, Address: address + "/mcp", Owner: owner, Refusals: door.refusals}))
+	return func(w http.ResponseWriter, r *http.Request, c tailnet.Caller) {
+		u, err := roleOf(r.Context(), s, owner, c)
+		if err != nil {
+			log.Print("looking up ", c.Device, ": ", err)
+			http.Error(w, "Saerok could not look up who you are", http.StatusInternalServerError)
+			return
+		}
+		if u.Role == "" {
+			door.refuse(c)
+			http.Error(w, "This Saerok belongs to "+owner+". They can let you in on its People page.", http.StatusForbidden)
+			return
+		}
+		if door.first(c.ID) {
+			if err := s.SeeDevice(r.Context(), c.ID, c.Device, strings.Join(c.Names(), ", ")); err != nil {
+				log.Print("noting ", c.Device, ": ", err)
+			}
+		}
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+	}
+}
+
+// roleOf is asked for every request, so letting someone in or shutting them
+// out counts at once.
+func roleOf(ctx context.Context, s *store.Store, owner string, c tailnet.Caller) (web.User, error) {
+	if c.Login == owner {
+		return web.User{Name: owner, Role: store.Admin}, nil
+	}
+	members, err := s.Members(ctx)
+	if err != nil {
+		return web.User{}, err
+	}
+	var u web.User
+	for _, m := range members {
+		// A device may carry several tags; the one that allows the most counts.
+		if slices.Contains(c.Names(), m.ID) && (u.Role == "" || web.Allows(m.Role, u.Role)) {
+			u = web.User{Name: m.ID, Role: m.Role}
+		}
+	}
+	if c.Login == "" && u.Name != "" {
+		u.Name += " (" + c.Device + ")" // a tag alone does not say which machine
+	}
+	return u, nil
+}
+
+// door remembers who was turned away, and which devices were noted lately.
+type door struct {
+	mu      sync.Mutex
+	refused map[string]web.Refusal
+	seen    map[string]time.Time
+}
+
+func (d *door) refuse(c tailnet.Caller) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.refused) >= 50 {
+		clear(d.refused)
+	}
+	for _, n := range c.Names() {
+		d.refused[n] = web.Refusal{ID: n, Device: c.Device, At: time.Now().UTC().Format(time.RFC3339)}
+	}
+}
+
+func (d *door) first(id string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if time.Since(d.seen[id]) < 5*time.Minute {
+		return false
+	}
+	d.seen[id] = time.Now()
+	return true
+}
+
+func (d *door) refusals() []web.Refusal {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []web.Refusal
+	for _, r := range d.refused {
+		out = append(out, r)
+	}
+	slices.SortFunc(out, func(a, b web.Refusal) int { return strings.Compare(b.At+b.ID, a.At+a.ID) })
+	return out
+}

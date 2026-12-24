@@ -1,0 +1,40 @@
+{{define "base.html"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}}{{if ne .Title "Saerok"}} · Saerok{{end}}</title>
+<link rel="icon" href="/assets/icon.svg">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js" defer></script>
+</head>
+<body class="page-{{.Page}}">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <a class="logo" href="/" aria-label="Saerok, home">새록</a>
+  {{if ne .Page "home"}}<form class="find" action="/search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Search" aria-label="Search" autocomplete="off"></form>{{end}}
+  <nav aria-label="Main">
+    <a href="/changes"{{if eq .Page "changes"}} aria-current="page"{{end}}>Changes</a>
+    <a href="/check"{{if eq .Page "check"}} aria-current="page"{{end}}>Links</a>
+    {{if and .Shared .Admin}}<a href="/people"{{if eq .Page "people"}} aria-current="page"{{end}}>People</a>{{end}}
+    <a href="/connect"{{if eq .Page "connect"}} aria-current="page"{{end}}>Connect</a>
+    {{if .CanEdit}}<a class="button" href="/new">New</a>{{end}}
+  </nav>
+</header>
+<main id="main">{{template "body" .}}</main>
+<footer>{{if .Shared}}Signed in through Tailscale as {{.User.Name}}, {{.User.Role}}{{else}}Only on this computer{{end}}<span>Saerok {{.Version}}</span></footer>
+</body>
+</html>{{end}}
+
+{{define "time"}}<time datetime="{{.}}" title="{{.}}">{{ago .}}</time>{{end}}
+
+{{define "feed"}}<ol class="feed">
+{{range .}}<li>
+  <div><a class="name" href="{{if .Revision}}/version/{{.Revision}}/{{esc .Path}}{{else}}{{doc .Path}}{{end}}">{{.Title}}</a>{{if .First}} <span class="tag">new</span>{{end}}</div>
+  <p>{{.Note}}</p>
+  <small>{{repo .Path}} · {{.Author}} · {{template "time" .At}}</small>
+</li>{{end}}
+</ol>{{end}}
+
+{{define "diff"}}<div class="diff" role="group" aria-label="What changed">{{range .}}<div class="{{if eq .Op "+"}}add{{else if eq .Op "-"}}del{{else if eq .Op "…"}}gap{{end}}"><i>{{.Op}}</i><span>{{.Text}}</span></div>{{end}}</div>{{end}}

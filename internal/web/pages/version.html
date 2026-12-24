@@ -1,0 +1,21 @@
+{{define "body"}}{{$d := .Data}}
+<header class="head">
+  <h1><a href="{{doc $d.Doc.Path}}">{{$d.Doc.Title}}</a></h1>
+  <nav class="step" aria-label="Versions">
+    {{if $d.Older}}<a class="button plain" href="/version/{{$d.Older}}/{{esc $d.Doc.Path}}">Older</a>{{end}}
+    {{if $d.HasNewer}}<a class="button plain" href="/version/{{$d.Newer}}/{{esc $d.Doc.Path}}">Newer</a>{{end}}
+  </nav>
+</header>
+<p class="lead">{{$d.Version.Note}}</p>
+<p class="quiet">Version {{$d.Number}} of {{$d.Of}}{{if $d.Current}}, the current one{{end}} · {{$d.Version.Author}} · {{template "time" $d.Version.At}}</p>
+{{if $d.Diff}}<h2>What changed</h2>{{template "diff" $d.Diff}}{{end}}
+<h2>The whole text</h2>
+<pre class="source">{{$d.Body}}</pre>
+{{if and .CanEdit (not $d.Current)}}
+<form method="post" action="/restore" class="buttons">
+  <input type="hidden" name="path" value="{{$d.Doc.Path}}"><input type="hidden" name="base" value="{{$d.Doc.SHA256}}">
+  <input type="hidden" name="version" value="{{$d.Version.ID}}"><input type="hidden" name="number" value="{{$d.Number}}">
+  <button>Bring this version back</button>
+</form>
+{{end}}
+{{end}}

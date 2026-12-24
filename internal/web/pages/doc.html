@@ -1,0 +1,45 @@
+{{define "body"}}{{$d := .Data}}
+<header class="crumbs">
+  <a href="/in/{{esc (repo $d.Path)}}">{{repo $d.Path}}</a>
+  <span class="path">{{$d.Path}}</span>
+  {{if .CanEdit}}<div class="actions">
+    <a class="button plain" href="/edit/{{esc $d.Path}}">Edit</a>
+    <details class="menu"><summary class="button plain" aria-label="More">More</summary><div>
+      {{if $d.Archive}}<form method="post" action="/move"><input type="hidden" name="path" value="{{$d.Path}}"><input type="hidden" name="to" value="{{$d.Archive}}"><button>Archive</button></form>{{end}}
+      <button type="button" data-dialog="move">Move or rename</button>
+      <button type="button" data-copy="{{$d.Path}}">Copy path</button>
+      {{if .Admin}}<button type="button" data-dialog="erase">Erase for good</button>{{end}}
+    </div></details>
+  </div>{{end}}
+</header>
+{{if $d.Archived}}<p class="note">This document is archived. Searches show it only when they widen.</p>{{end}}
+<div class="reading">
+  <article class="text">{{$d.HTML}}</article>
+  <aside>
+    {{if gt (len $d.TOC) 2}}<nav aria-label="On this page"><h2>On this page</h2><ul class="toc">{{range $d.TOC}}{{if and (gt .Level 1) (lt .Level 4)}}<li class="l{{.Level}}"><a href="#{{.ID}}">{{.Text}}</a></li>{{end}}{{end}}</ul></nav>{{end}}
+    {{if $d.Backlinks}}<section><h2>Linked from</h2><ul>{{range $d.Backlinks}}<li><a href="{{doc .Path}}" title="{{.Path}}">{{stem .Path}}</a></li>{{end}}</ul></section>{{end}}
+    {{if $d.Broken}}<section><h2>Missing</h2><ul>{{range $d.Outgoing}}{{if not .Path}}<li><span class="missing">{{.Name}}</span></li>{{end}}{{end}}</ul></section>{{end}}
+    <section><h2>History</h2><ol class="history">
+    {{range $i, $v := $d.Revisions}}<li{{if gt $i 4}} hidden{{end}}><a href="/version/{{$v.ID}}/{{esc $d.Path}}">{{$v.Note}}</a><small>{{$v.Author}} · {{template "time" $v.At}}</small></li>{{end}}
+    </ol>{{if gt (len $d.Revisions) 5}}<button type="button" class="more" data-reveal>All {{len $d.Revisions}} versions</button>{{end}}</section>
+  </aside>
+</div>
+{{if .CanEdit}}
+<dialog id="move"><form method="post" action="/move">
+  <h2>Move or rename</h2>
+  <p>Links to the old place keep working.</p>
+  <input type="hidden" name="path" value="{{$d.Path}}">
+  <label>New path<input name="to" value="{{$d.Path}}" required spellcheck="false"></label>
+  <div class="buttons"><button type="button" class="plain" data-close>Cancel</button><button>Move</button></div>
+</form></dialog>
+{{end}}
+{{if .Admin}}
+<dialog id="erase"><form method="post" action="/erase">
+  <h2>Erase for good</h2>
+  <p>This removes the document and all of its history. It cannot be undone. To put a finished document away, archive it instead.</p>
+  <input type="hidden" name="path" value="{{$d.Path}}">
+  <label>Type <b>{{stem $d.Path}}</b> to confirm<input name="confirm" required autocomplete="off" spellcheck="false"></label>
+  <div class="buttons"><button type="button" class="plain" data-close>Cancel</button><button>Erase</button></div>
+</form></dialog>
+{{end}}
+{{end}}

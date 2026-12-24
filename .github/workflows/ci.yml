@@ -1,0 +1,123 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./cmd/saerok
+        env:
+          CGO_ENABLED: "0"
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - run: go test -race ./...
+  # The downloads and the installers name the same files in separate places.
+  # Build the first and install them with the second, on every system.
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sh scripts/dist.sh v0.0.0-ci
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 1
+  install:
+    needs: dist
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      SAEROK_VERSION: v0.0.0-ci
+      SAEROK_DOWNLOAD_URL: http://127.0.0.1:8765
+      SAEROK_INSTALL_DIR: ${{ github.workspace }}/in stall
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: macOS and Linux
+        if: runner.os != 'Windows'
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
+          sleep 2
+          sh install.sh
+          "$SAEROK_INSTALL_DIR/saerok" version | grep -x "saerok v0.0.0-ci"
+          sh install.sh | grep "already installed"
+          rm "$SAEROK_INSTALL_DIR/saerok"
+          sed 's/^./x/' dist/SHA256SUMS > sums && mv sums dist/SHA256SUMS
+          if sh install.sh; then echo "a wrong checksum was accepted"; exit 1; fi
+          test ! -e "$SAEROK_INSTALL_DIR/saerok"
+      - name: Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $web = Start-Process python -ArgumentList '-m http.server 8765 --bind 127.0.0.1 --directory dist' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $script = Get-Content -Raw install.ps1
+          $bin = Join-Path $env:SAEROK_INSTALL_DIR 'saerok.exe'
+          Invoke-Expression $script
+          if ((& $bin version) -ne 'saerok v0.0.0-ci') { throw 'wrong version' }
+          Invoke-Expression $script
+          # Upgrade over a program that is running, as an agent would have it.
+          Copy-Item $env:SystemRoot\System32\ping.exe $bin -Force
+          $busy = Start-Process $bin -ArgumentList '-n 60 127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 1
+          Invoke-Expression $script
+          if ((& $bin version) -ne 'saerok v0.0.0-ci') { throw 'the upgrade did not replace a running program' }
+          Stop-Process $busy, $web
+  homebrew:
+    needs: dist
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: |
+          command -v brew >/dev/null || eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
+          sleep 2
+          brew tap-new --no-git test/tap
+          sh scripts/formula.sh v0.0.0-ci http://127.0.0.1:8765 > "$(brew --repository test/tap)/Formula/saerok.rb"
+          brew style test/tap/saerok
+          brew install test/tap/saerok
+          brew test test/tap/saerok
+          "$(brew --prefix)/bin/saerok" version | grep -x "saerok v0.0.0-ci"

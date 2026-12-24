@@ -1,0 +1,32 @@
+{{define "body"}}{{$d := .Data}}
+<h1>People and devices</h1>
+{{if $d.Problem}}<p class="note" role="alert">{{$d.Problem}}</p>{{end}}
+{{if $d.Refusals}}
+<section>
+  <h2>Tried to get in</h2>
+  <ul class="rows">{{range $d.Refusals}}<li><div><b>{{.ID}}</b><small>{{.Device}} · {{template "time" .At}}</small></div>
+    <form method="post" action="/people"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="role" value="editor"><button class="plain">Let in</button></form></li>{{end}}</ul>
+</section>
+{{end}}
+<section>
+  <h2>People</h2>
+  <ul class="rows">
+    <li><div><b>{{$d.Owner}}</b><small>Owner. Uses everything, from any of their devices.</small></div></li>
+    {{range $m := $d.Members}}<li><div><b>{{.ID}}</b><small>Let in by {{.AddedBy}} · {{template "time" .AddedAt}}</small></div>
+      <form method="post" action="/people" data-auto><input type="hidden" name="id" value="{{.ID}}"><select name="role" aria-label="Role of {{.ID}}">{{range $d.Roles}}<option{{if eq . $m.Role}} selected{{end}}>{{.}}</option>{{end}}</select><noscript><button class="plain">Set</button></noscript></form>
+      <form method="post" action="/people/remove"><input type="hidden" name="id" value="{{.ID}}"><button class="plain">Remove</button></form></li>{{end}}
+  </ul>
+  <form method="post" action="/people" class="fields">
+    <label class="grow">Tailscale account, or a tag for machines without a person<input name="id" placeholder="alice@example.com or tag:ci" required autocomplete="off" spellcheck="false"></label>
+    <label>Role<select name="role"><option value="editor">editor</option><option value="viewer">viewer</option><option value="admin">admin</option></select></label>
+    <button>Let in</button>
+  </form>
+  <p class="quiet">A viewer searches and reads. An editor also writes. An admin also erases, and manages this page.</p>
+</section>
+<section>
+  <h2>Devices</h2>
+  {{if $d.Devices}}<ul class="rows">{{range $d.Devices}}<li><div><b>{{.Name}}</b><small>{{.Login}}</small></div><small>{{template "time" .LastSeen}}</small></li>{{end}}</ul>
+  <p class="quiet">Every device that has used this server. To shut one out, remove it in the <a href="https://login.tailscale.com/admin/machines" rel="noreferrer">Tailscale console</a>.</p>
+  {{else}}<p class="quiet">No device has connected yet. <a href="/connect">Connect one</a>.</p>{{end}}
+</section>
+{{end}}

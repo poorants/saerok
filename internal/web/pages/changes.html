@@ -1,0 +1,5 @@
+{{define "body"}}
+<h1>Changes</h1>
+{{if .Data.Changes}}{{template "feed" .Data.Changes}}{{else}}<p class="quiet">Nothing has been written yet.</p>{{end}}
+{{if .Data.Next}}<a class="more" href="/changes?from={{.Data.Next}}">Older</a>{{end}}
+{{end}}

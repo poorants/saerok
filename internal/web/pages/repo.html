@@ -1,0 +1,14 @@
+{{define "body"}}
+<header class="head">
+  <h1><span>{{.Data.Owner}}/</span>{{.Data.Repo}}</h1>
+  {{if .CanEdit}}<a class="button plain" href="/new?repo={{query (print .Data.Owner "/" .Data.Repo)}}">New here</a>{{end}}
+</header>
+{{range .Data.Areas}}{{if .Entries}}
+<section class="area">
+  {{if .About}}<h2>{{.Name}} <small>{{.About}}</small></h2>{{end}}
+  <ul class="list">
+  {{range .Entries}}<li><a href="{{doc .Path}}"><span>{{.Title}}</span><small>{{template "time" .UpdatedAt}}</small></a></li>{{end}}
+  </ul>
+</section>
+{{end}}{{end}}
+{{end}}

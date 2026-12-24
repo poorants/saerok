@@ -1,0 +1,15 @@
+{{define "body"}}
+<h1>Links</h1>
+<section>
+  <h2>Broken <small>{{len .Data.BrokenLinks}}</small></h2>
+  {{if .Data.BrokenLinks}}<p class="quiet">These point at a document that does not exist.</p>
+  <ul class="list">{{range .Data.BrokenLinks}}<li><a href="{{doc .From}}"><span>{{stem .From}}</span><small class="missing">{{.To}}</small></a></li>{{end}}</ul>
+  {{else}}<p class="quiet">Every link leads somewhere.</p>{{end}}
+</section>
+<section>
+  <h2>Not linked from anywhere <small>{{len .Data.Orphans}}</small></h2>
+  {{if .Data.Orphans}}<p class="quiet">Search still finds these. A link from a related document helps an agent come across them.</p>
+  <ul class="list">{{range .Data.Orphans}}<li><a href="{{doc .}}"><span>{{stem .}}</span><small>{{repo .}}</small></a></li>{{end}}</ul>
+  {{else}}<p class="quiet">Every document is linked from another one.</p>{{end}}
+</section>
+{{end}}

@@ -1,0 +1,30 @@
+{{define "body"}}{{$d := .Data}}
+<form method="post" action="/save" class="editor" data-guard>
+  <header class="head">
+    <h1>{{if $d.New}}New document{{else}}Edit{{end}}</h1>
+    {{if not $d.New}}<span class="path">{{$d.Path}}</span>{{end}}
+  </header>
+  {{if $d.Problem}}<p class="note" role="alert">{{$d.Problem}}</p>{{end}}
+  {{if $d.Theirs}}{{template "diff" $d.Theirs}}{{end}}
+  <input type="hidden" name="path" value="{{$d.Path}}"><input type="hidden" name="base" value="{{$d.Base}}">
+  {{if $d.New}}
+  <div class="fields">
+    <label>Repository<input name="repo" list="repos" value="{{$d.Repo}}" placeholder="owner/repo" pattern="[^\/\s]+\/[^\/\s]+" title="owner/repo" required spellcheck="false"></label>
+    <datalist id="repos">{{range $d.Repos}}<option value="{{.Owner}}/{{.Repo}}">{{end}}</datalist>
+    <label>Kind<select name="area">
+      <option value="resources"{{if eq $d.Area "resources"}} selected{{end}}>Reference</option>
+      <option value="areas"{{if eq $d.Area "areas"}} selected{{end}}>Something you keep running</option>
+      <option value="projects"{{if eq $d.Area "projects"}} selected{{end}}>Work that will end</option>
+    </select></label>
+    <label>Name<input name="name" value="{{$d.Name}}" required></label>
+  </div>
+  {{end}}
+  <div class="tabs" role="group" aria-label="View"><button type="button" aria-pressed="true" data-write>Write</button><button type="button" aria-pressed="false" data-preview>Preview</button></div>
+  <textarea name="body" required spellcheck="false" aria-label="Text, in Markdown">{{$d.Body}}</textarea>
+  <article class="text preview" hidden></article>
+  <div class="save">
+    <label class="grow"><span class="sr">What changed</span><input name="note" value="{{$d.Note}}" placeholder="{{if $d.New}}Why is this worth keeping? (optional){{else}}What changed, and why? (optional){{end}}"></label>
+    <a class="button plain" href="{{if $d.New}}/{{else}}{{doc $d.Path}}{{end}}">Cancel</a><button>Save</button>
+  </div>
+</form>
+{{end}}

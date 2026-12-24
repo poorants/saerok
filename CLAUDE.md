@@ -1,0 +1,12 @@
+# CLAUDE.md
+
+- Build and test: `CGO_ENABLED=0 go build ./cmd/saerok`, `go vet ./...`, `go test ./...`. The program must stay one static binary, so no cgo.
+- `internal/text` holds everything that decides ranking terms and knows nothing about storage. A second database backend must reuse it.
+- `docs`, `revisions` and `members` hold what exists nowhere else: never drop or rewrite them in a migration. The rest of the database is derived.
+- The store has one connection. Read all rows (`collect`) before the next query, or it deadlocks.
+- A ranking change needs `TestSearchQuality` numbers from before and after in the pull request (`go test ./internal/store -run Quality -v`).
+- Schema changes are appended to `migrations`; one that has been released is never edited.
+- Agents have no delete tool on purpose: documents move to archives. Only an admin erases, on the web page, for something that must not be kept.
+- `internal/web` is plain templates and one small script, embedded in the program. Its content policy allows nothing inline and nothing from another site.
+- `cmd/saerok/serve.go` looks up the caller's role on every request. `saerok ui` has no roles: its one-time link lets in the person at the computer.
+- `internal/store/testdata/corpus` is test data about Saerok's predecessor, engram. It does not describe this program.

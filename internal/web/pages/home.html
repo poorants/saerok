@@ -1,0 +1,27 @@
+{{define "body"}}
+<form class="ask" action="/search" role="search">
+  <input type="search" name="q" placeholder="What did we work out?" aria-label="Search your documents" autocomplete="off" autofocus>
+</form>
+{{if .Data.Repos}}
+<div class="two">
+  <section>
+    <h2>Latest changes</h2>
+    {{template "feed" .Data.Changes}}
+    <a class="more" href="/changes">All changes</a>
+  </section>
+  <section>
+    <h2>Repositories</h2>
+    <ul class="list">
+    {{range .Data.Repos}}<li><a href="/in/{{esc .Owner}}/{{esc .Repo}}"><span>{{.Owner}}/<b>{{.Repo}}</b></span><small>{{.Documents}}</small></a></li>{{end}}
+    </ul>
+    <p class="quiet">{{.Data.Documents}} document{{if ne .Data.Documents 1}}s{{end}} in all</p>
+  </section>
+</div>
+{{else}}
+<div class="empty">
+  <h1>Nothing here yet</h1>
+  <p>Your agent fills this as you work. Tell it something worth keeping: <q>Save to saerok why we chose SQLite.</q></p>
+  <p><a class="button" href="/connect">Connect an agent</a>{{if .CanEdit}} <a class="button plain" href="/new">Write one yourself</a>{{end}}</p>
+</div>
+{{end}}
+{{end}}

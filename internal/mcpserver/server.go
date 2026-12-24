@@ -1,0 +1,131 @@
+// Package mcpserver offers a store to coding agents as MCP tools.
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/poorants/saerok/internal/store"
+)
+
+const instructions = `saerok is this person's long-term knowledge base, shared by all their repositories.
+
+Search it BEFORE investigating anything that may have been worked out already: decisions, conventions, traps, runbooks, past investigations. Ask with the whole question. brain_search starts with a few short snippets; if the answer is not there, ask the SAME question with the tier the result names before rephrasing.
+
+Save what the next session would otherwise have to find out again: the conclusion and its reason, not a log of the work. Search first and extend the document that is already there. Never store the value of a password, key or token.
+
+Addresses are <owner>/<repo>/<area>/<name>.md. Take owner and repo from the working repository's git origin. area is projects (has an end), areas (ongoing), resources (reference) or archives (finished). Knowledge that belongs to no single repository goes to <owner>/shared/. <owner>/<repo>/README.md is a repository's hub document. Connect documents with [[name]] links.
+
+Nothing is deleted: a finished document is moved to archives, and every replaced version stays in its history.`
+
+// New builds the server. author signs every change; a reader gets only the
+// tools that change nothing.
+func New(s *store.Store, version, author string, canWrite bool) *mcp.Server {
+	srv := mcp.NewServer(&mcp.Implementation{Name: "saerok", Version: version}, &mcp.ServerOptions{Instructions: instructions})
+	closed := false
+	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}
+
+	type searchIn struct {
+		Query     string   `json:"query" jsonschema:"The whole question, as a sentence"`
+		Tier      int      `json:"tier,omitempty" jsonschema:"1 (default): up to 4 documents as short snippets. 2: up to 6 full passages. 3: up to 12 documents, archives included"`
+		Repo      string   `json:"repo,omitempty" jsonschema:"The repository you are working in; its documents rank a little higher"`
+		OnlyRepos []string `json:"onlyRepos,omitempty" jsonschema:"Search these repositories only"`
+	}
+	add(srv, "brain_search", "Search the knowledge base. Returns passages with their heading path; open a document with brain_get for its full text.", read,
+		func(ctx context.Context, in searchIn) (any, error) {
+			return s.Search(ctx, store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos})
+		})
+
+	type getIn struct {
+		Path     string `json:"path" jsonschema:"Document path, usually from a brain_search hit"`
+		Revision int64  `json:"revision,omitempty" jsonschema:"Return the text of this former version instead (an id from brain_revisions)"`
+	}
+	add(srv, "brain_get", "Read one document: its text, links in both directions and latest changes.", read,
+		func(ctx context.Context, in getIn) (any, error) {
+			if in.Revision != 0 {
+				body, err := s.RevisionBody(ctx, in.Path, in.Revision)
+				return map[string]any{"path": in.Path, "revision": in.Revision, "body": body}, err
+			}
+			return s.Get(ctx, in.Path)
+		})
+
+	if canWrite {
+		addWriting(srv, s, author)
+	}
+
+	type revisionsIn struct {
+		Path  string `json:"path" jsonschema:"Document path"`
+		Limit int    `json:"limit,omitempty" jsonschema:"How many versions (default 20)"`
+	}
+	add(srv, "brain_revisions", "List a document's versions: who changed it, when and why. Read an older one with brain_get and its id.", read,
+		func(ctx context.Context, in revisionsIn) (any, error) {
+			if in.Limit <= 0 {
+				in.Limit = 20
+			}
+			return s.Revisions(ctx, in.Path, in.Limit)
+		})
+
+	add(srv, "brain_integrity", "Check the link graph: broken links, documents nothing links to, and documents only a hub links to.", read,
+		func(ctx context.Context, _ struct{}) (any, error) { return s.Integrity(ctx) })
+	return srv
+}
+
+func addWriting(srv *mcp.Server, s *store.Store, author string) {
+	closed := false
+	additive := &mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &closed}
+
+	type putIn struct {
+		Path string `json:"path" jsonschema:"<owner>/<repo>/<area>/<name>.md"`
+		Body string `json:"body" jsonschema:"The whole document in Markdown, starting with a # title. It replaces the current text; to change a part, use brain_patch"`
+		Note string `json:"note" jsonschema:"One line on why this change exists"`
+	}
+	add(srv, "brain_put", "Create a document or replace its whole text. The replaced text stays in the history.", additive,
+		func(ctx context.Context, in putIn) (any, error) { return s.Put(ctx, in.Path, in.Body, author, in.Note) })
+
+	type editIn struct {
+		Section string  `json:"section,omitempty" jsonschema:"A heading: replaces the heading and everything under it, so repeat the heading in body. If two headings share the text, give the full heading path (A > B)"`
+		Anchor  string  `json:"anchor,omitempty" jsonschema:"Exact text that occurs once in the document: replaces just that text"`
+		Expect  *string `json:"expect,omitempty" jsonschema:"The text you believe is there now. The edit is refused if it differs"`
+		Body    string  `json:"body" jsonschema:"The replacement. Empty removes the addressed text"`
+	}
+	type patchIn struct {
+		Path       string   `json:"path" jsonschema:"Document path"`
+		Edits      []editIn `json:"edits" jsonschema:"Applied together or not at all. Each has either section or anchor"`
+		BaseSHA256 string   `json:"baseSha256,omitempty" jsonschema:"The sha256 brain_get returned; refuses the change if the document has moved on since"`
+		Note       string   `json:"note" jsonschema:"One line on why this change exists"`
+	}
+	add(srv, "brain_patch", "Change part of a document. Prefer this to brain_put for a document that exists.", additive,
+		func(ctx context.Context, in patchIn) (any, error) {
+			edits := make([]store.Edit, len(in.Edits))
+			for i, e := range in.Edits {
+				edits[i] = store.Edit(e)
+			}
+			return s.Patch(ctx, in.Path, in.BaseSHA256, edits, author, in.Note)
+		})
+
+	type moveIn struct {
+		Path string `json:"path" jsonschema:"Current path"`
+		To   string `json:"to" jsonschema:"New path. To archive a document, change its area to archives"`
+	}
+	add(srv, "brain_move", "Rename, reclassify or archive a document. Links to the old path keep working.", additive,
+		func(ctx context.Context, in moveIn) (any, error) { return s.Move(ctx, in.Path, in.To) })
+}
+
+// add registers a tool whose result is JSON text. A refusal goes back to the
+// model as a readable tool error, so it can correct the call.
+func add[In any](srv *mcp.Server, name, description string, a *mcp.ToolAnnotations, f func(context.Context, In) (any, error)) {
+	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: description, Annotations: a},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+			v, err := f(ctx, in)
+			if err != nil {
+				return nil, nil, err
+			}
+			b, err := json.MarshalIndent(v, "", "  ")
+			if err != nil {
+				return nil, nil, err
+			}
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
+		})
+}
