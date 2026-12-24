@@ -19,15 +19,15 @@ while text:
     one, end = json.JSONDecoder().raw_decode(text)
     text = text[end:].strip()
     for f in one.values():
-        tags.update(f["bottle"]["tags"])
+        for tag, t in f["bottle"]["tags"].items():
+            tags[tag] = (f["bottle"]["cellar"], t["sha256"])
 if tags:
     print("  bottle do\n    root_url \"" + sys.argv[1] + "\"")
     cellar = lambda c: ":" + c if c.startswith("any") else "\"" + c + "\""
     width = max(map(len, tags)) + 1
     # Homebrew wants macOS first.
     for tag in sorted(tags, key=lambda t: ("linux" in t, t)):
-        t = tags[tag]
-        print("    sha256 cellar: " + cellar(t["cellar"]) + ", " + (tag + ":").ljust(width) + " \"" + t["sha256"] + "\"")
+        print("    sha256 cellar: " + cellar(tags[tag][0]) + ", " + (tag + ":").ljust(width) + " \"" + tags[tag][1] + "\"")
     print("  end\n")' "$from"
 }
 bottles=$(bottles)

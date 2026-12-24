@@ -126,9 +126,12 @@ install_pinned() {
 
   mkdir "$tmp/x" || { fail "cannot create $tmp/x"; return 1; }
   case $name in
-    *.zip) unzip -q -o "$tmp/$name" -d "$tmp/x" 2>>"$tmp/err" ;;
+    # Git for Windows used to bring unzip; the tar of Windows 10 and later reads zip files too, but
+    # git's own tar, which comes first on PATH, does not.
+    *.zip) unzip -q -o "$tmp/$name" -d "$tmp/x" 2>>"$tmp/err" ||
+      (cd "$tmp" && "$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe" -xf "$name" -C x) 2>>"$tmp/err" ;;
     *) tar -xzf "$tmp/$name" -C "$tmp/x" 2>>"$tmp/err" ;;
-  esac || { fail "could not unpack $name"; return 1; }
+  esac || { fail "could not unpack $name: $(tail -c 300 "$tmp/err" | tr '\n' ' ')"; return 1; }
   new=$tmp/x/saerok$ext
   [ -f "$new" ] || { fail "$name has no saerok$ext"; return 1; }
   chmod 755 "$new"
