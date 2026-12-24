@@ -80,10 +80,11 @@ func userOf(r *http.Request) web.User {
 // owner, or someone the owner let in.
 func shared(s *store.Store, owner, address string) func(http.ResponseWriter, *http.Request, tailnet.Caller) {
 	door := &door{refused: map[string]web.Refusal{}, seen: map[string]time.Time{}}
+	tools := mcpserver.New(s, version)
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", http.MaxBytesHandler(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		u := userOf(r)
-		return mcpserver.New(s, version, u.Name, web.Allows(u.Role, store.Editor))
+		return tools.For(u.Name, web.Allows(u.Role, store.Editor))
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}), 16<<20))
 	mux.Handle("/", web.New(web.Config{Store: s, Version: version, Program: program(), User: userOf, Address: address + "/mcp", Owner: owner, Refusals: door.refusals}))
 	return func(w http.ResponseWriter, r *http.Request, c tailnet.Caller) {

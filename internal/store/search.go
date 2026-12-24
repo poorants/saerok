@@ -10,8 +10,9 @@ import (
 	"github.com/poorants/saerok/internal/text"
 )
 
-// Two rankings are fused by rank (Reciprocal Rank Fusion), because their scores
-// are not on one scale: passages by their text, and documents by title and path.
+// Three rankings are fused by rank (Reciprocal Rank Fusion), because their scores
+// are not on one scale: passages by their text, documents by title and path, and
+// documents that answered a similar question before.
 const (
 	rrfK        = 60
 	titleWeight = 1.6
@@ -77,7 +78,7 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 	}
 	match := `"` + strings.Join(terms, `" OR "`) + `"`
 
-	filter, args := "", []any{match}
+	filter, args := "", []any{}
 	if !t.archives {
 		filter += " AND d.area <> 'archives'"
 	}
@@ -95,7 +96,7 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 		return p, r.Scan(&p.id, &p.doc)
 	}, `SELECT c.id, c.doc_id FROM chunk_fts
 		CROSS JOIN chunks c ON c.id = chunk_fts.rowid CROSS JOIN docs d ON d.id = c.doc_id
-		WHERE chunk_fts MATCH ?`+filter+` ORDER BY bm25(chunk_fts, `+headWeight+`, 1.0), c.id`, args...)
+		WHERE chunk_fts MATCH ?`+filter+` ORDER BY bm25(chunk_fts, `+headWeight+`, 1.0), c.id`, append([]any{match}, args...)...)
 	if err != nil {
 		return Result{}, err
 	}
@@ -103,7 +104,15 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 		var id int64
 		return id, r.Scan(&id)
 	}, `SELECT d.id FROM doc_fts CROSS JOIN docs d ON d.id = doc_fts.rowid
-		WHERE doc_fts MATCH ?`+filter+` ORDER BY bm25(doc_fts), d.id LIMIT ?`, append(args, t.pool)...)
+		WHERE doc_fts MATCH ?`+filter+` ORDER BY bm25(doc_fts), d.id LIMIT ?`, append(append([]any{match}, args...), t.pool)...)
+	if err != nil {
+		return Result{}, err
+	}
+	answered, err := s.answered(ctx, terms, filter, args)
+	if err != nil {
+		return Result{}, err
+	}
+	bonus, err := s.usefulness(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -117,16 +126,31 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 			best[p.doc] = p.id
 		}
 	}
-	for i, doc := range named {
-		// A document found by name is shown through its best passage.
-		id, ok := best[doc]
-		if !ok {
-			err := s.db.QueryRowContext(ctx, "SELECT id FROM chunks WHERE doc_id = ? ORDER BY ord LIMIT 1", doc).Scan(&id)
-			if err != nil {
-				return Result{}, err
+	// A document found as a whole is shown through its best passage.
+	add := func(docs []int64, weight float64) error {
+		for i, doc := range docs[:min(len(docs), t.pool)] {
+			id, ok := best[doc]
+			if !ok {
+				if err := s.db.QueryRowContext(ctx, "SELECT id FROM chunks WHERE doc_id = ? ORDER BY ord LIMIT 1", doc).Scan(&id); err != nil {
+					return err
+				}
+				best[doc] = id
 			}
+			scores[id] += weight / float64(rrfK+i+1)
 		}
-		scores[id] += titleWeight / float64(rrfK+i+1)
+		return nil
+	}
+	if err := add(named, titleWeight); err != nil {
+		return Result{}, err
+	}
+	// The cutoff is a share of the best match in the text. A vote must not
+	// empty the rest of the page.
+	top := 0.0
+	for _, v := range scores {
+		top = max(top, v)
+	}
+	if err := add(answered, answeredWeight); err != nil {
+		return Result{}, err
 	}
 
 	type ranked struct {
@@ -145,7 +169,7 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 		if t.repo && q.Repo != "" && r.repo == q.Repo {
 			score += repoBonus
 		}
-		r.hit.Score, r.hit.Text = score, body
+		r.hit.Score, r.hit.Text = score+bonus[r.doc], body
 		all = append(all, r)
 	}
 	sort.Slice(all, func(i, j int) bool {
@@ -162,7 +186,7 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 		}
 		seen[r.doc] = true
 		res.Candidates++
-		if len(res.Hits) == t.limit || (len(res.Hits) > 0 && r.hit.Score < res.Hits[0].Score*t.cutoff) {
+		if len(res.Hits) == t.limit || (len(res.Hits) > 0 && r.hit.Score < top*t.cutoff) {
 			continue
 		}
 		if !t.full {

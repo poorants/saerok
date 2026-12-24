@@ -19,7 +19,7 @@ func TestTools(t *testing.T) {
 	}
 	defer s.Close()
 	a, b := mcp.NewInMemoryTransports()
-	if _, err := New(s, "test", "me", true).Connect(ctx, a, nil); err != nil {
+	if _, err := New(s, "test").For("me", true).Connect(ctx, a, nil); err != nil {
 		t.Fatal(err)
 	}
 	c, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "0"}, nil).Connect(ctx, b, nil)
@@ -47,6 +47,9 @@ func TestTools(t *testing.T) {
 		{"brain_patch", "updated", map[string]any{"path": p, "note": "n", "edits": []any{map[string]any{"anchor": "10", "expect": "10", "body": "20"}}}, false},
 		{"brain_get", "Keep 20", map[string]any{"path": p}, false},
 		{"brain_get", "Keep 10", map[string]any{"path": p, "revision": 1}, false},
+		{"brain_feedback", "recorded", map[string]any{"paths": []any{p}}, false},
+		{"brain_feedback", "already", map[string]any{"paths": []any{p}, "question": "how many connections do we keep"}, false},
+		{"brain_feedback", "useful or noise", map[string]any{"paths": []any{p}, "kind": "opened"}, true},
 		{"brain_move", "moved", map[string]any{"path": p, "to": "acme/web/archives/pool.md"}, false},
 		{"brain_revisions", `"author": "me"`, map[string]any{"path": p}, false},
 		{"brain_integrity", `"documents": 1`, map[string]any{}, false},

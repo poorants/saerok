@@ -4,6 +4,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -18,11 +19,24 @@ Save what the next session would otherwise have to find out again: the conclusio
 
 Addresses are <owner>/<repo>/<area>/<name>.md. Take owner and repo from the working repository's git origin. area is projects (has an end), areas (ongoing), resources (reference) or archives (finished). Knowledge that belongs to no single repository goes to <owner>/shared/. <owner>/<repo>/README.md is a repository's hub document. Connect documents with [[name]] links.
 
+When a document answered, say so with brain_feedback and the question: the next similar question then finds it first.
+
 Nothing is deleted: a finished document is moved to archives, and every replaced version stays in its history.`
 
-// New builds the server. author signs every change; a reader gets only the
-// tools that change nothing.
-func New(s *store.Store, version, author string, canWrite bool) *mcp.Server {
+// Server makes the tools for each caller of one store.
+type Server struct {
+	store   *store.Store
+	version string
+	recent  recent
+}
+
+// New offers s.
+func New(s *store.Store, version string) *Server { return &Server{store: s, version: version} }
+
+// For builds the tools for one caller. author signs every change; a reader gets
+// only the tools that change nothing.
+func (sv *Server) For(author string, canWrite bool) *mcp.Server {
+	s, version := sv.store, sv.version
 	srv := mcp.NewServer(&mcp.Implementation{Name: "saerok", Version: version}, &mcp.ServerOptions{Instructions: instructions})
 	closed := false
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}
@@ -35,7 +49,11 @@ func New(s *store.Store, version, author string, canWrite bool) *mcp.Server {
 	}
 	add(srv, "brain_search", "Search the knowledge base. Returns passages with their heading path; open a document with brain_get for its full text.", read,
 		func(ctx context.Context, in searchIn) (any, error) {
-			return s.Search(ctx, store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos})
+			res, err := s.Search(ctx, store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos})
+			if canWrite {
+				sv.recent.remember(author, in.Query, res.Hits)
+			}
+			return res, err
 		})
 
 	type getIn struct {
@@ -48,11 +66,16 @@ func New(s *store.Store, version, author string, canWrite bool) *mcp.Server {
 				body, err := s.RevisionBody(ctx, in.Path, in.Revision)
 				return map[string]any{"path": in.Path, "revision": in.Revision, "body": body}, err
 			}
-			return s.Get(ctx, in.Path)
+			doc, err := s.Get(ctx, in.Path)
+			if q, ok := sv.recent.question(author, doc.Path); ok && err == nil && canWrite {
+				// The document is what was asked for. A lost vote is not worth an error.
+				s.Vote(ctx, []string{doc.Path}, store.Opened, q, author, "")
+			}
+			return doc, err
 		})
 
 	if canWrite {
-		addWriting(srv, s, author)
+		sv.addWriting(srv, author)
 	}
 
 	type revisionsIn struct {
@@ -72,8 +95,8 @@ func New(s *store.Store, version, author string, canWrite bool) *mcp.Server {
 	return srv
 }
 
-func addWriting(srv *mcp.Server, s *store.Store, author string) {
-	closed := false
+func (sv *Server) addWriting(srv *mcp.Server, author string) {
+	s, closed := sv.store, false
 	additive := &mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &closed}
 
 	type putIn struct {
@@ -103,6 +126,28 @@ func addWriting(srv *mcp.Server, s *store.Store, author string) {
 				edits[i] = store.Edit(e)
 			}
 			return s.Patch(ctx, in.Path, in.BaseSHA256, edits, author, in.Note)
+		})
+
+	type feedbackIn struct {
+		Paths    []string `json:"paths" jsonschema:"The documents this vote is about"`
+		Question string   `json:"question,omitempty" jsonschema:"The question they answered, as you asked it. Without it, the last search that showed the document is used"`
+		Kind     string   `json:"kind,omitempty" jsonschema:"useful (default): it answered. noise: it got in the way"`
+		Note     string   `json:"note,omitempty" jsonschema:"Why, in one line"`
+	}
+	add(srv, "brain_feedback", "Say which documents answered, or got in the way. The ranking learns from it: the next similar question finds the answer first.", additive,
+		func(ctx context.Context, in feedbackIn) (any, error) {
+			if in.Kind == "" {
+				in.Kind = store.Useful
+			}
+			if in.Kind == store.Opened {
+				return nil, errors.New("kind must be useful or noise")
+			}
+			for _, p := range in.Paths {
+				if in.Question == "" {
+					in.Question, _ = sv.recent.question(author, p)
+				}
+			}
+			return s.Vote(ctx, in.Paths, in.Kind, in.Question, author, in.Note)
 		})
 
 	type moveIn struct {

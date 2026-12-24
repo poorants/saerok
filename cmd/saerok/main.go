@@ -95,7 +95,7 @@ func run(ctx context.Context, args []string) error {
 	defer s.Close()
 	switch args[0] {
 	case "mcp":
-		err := mcpserver.New(s, version, author(ctx), true).Run(ctx, &mcp.StdioTransport{})
+		err := mcpserver.New(s, version).For(author(ctx), true).Run(ctx, &mcp.StdioTransport{})
 		if ctx.Err() != nil {
 			return nil
 		}

@@ -72,7 +72,7 @@ CREATE TABLE devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NU
 
 // migrations bring a database from version i to i+1. Never change one that was
 // released; add another.
-var migrations = []string{schemaV1, schemaV2}
+var migrations = []string{schemaV1, schemaV2, schemaV3}
 
 // Store is one open database file. Several processes may share the file.
 type Store struct {
@@ -251,6 +251,9 @@ func (s *Store) write(ctx context.Context, tx *sql.Tx, p, body, author, note str
 	}
 	if strings.TrimSpace(note) == "" {
 		return WriteResult{}, errors.New("a note is required: one line on why this change exists")
+	}
+	if err := admit(ctx, tx, addr.owner); err != nil {
+		return WriteResult{}, err
 	}
 	sha, now := hash(body), s.stamp()
 	title := text.Title(body)
@@ -449,6 +452,9 @@ func (s *Store) Move(ctx context.Context, from, to string) (WriteResult, error) 
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		doc, err := find(ctx, tx, from)
 		if err != nil {
+			return err
+		}
+		if err := admit(ctx, tx, addr.owner); err != nil {
 			return err
 		}
 		if doc.path == to {

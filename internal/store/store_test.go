@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -234,39 +235,57 @@ func TestSearchQuality(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	for tier := 1; tier <= 3; tier++ {
-		f.Seek(0, 0)
-		var total, first, page int
-		for sc := bufio.NewScanner(f); sc.Scan(); {
-			var q struct {
-				Q    string
-				Gold []string
-			}
-			if err := json.Unmarshal(sc.Bytes(), &q); err != nil {
-				t.Fatal(err)
-			}
+	type question struct {
+		Q    string
+		Gold []string
+	}
+	var questions []question
+	for sc := bufio.NewScanner(f); sc.Scan(); {
+		var q question
+		if err := json.Unmarshal(sc.Bytes(), &q); err != nil {
+			t.Fatal(err)
+		}
+		for i := range q.Gold {
+			q.Gold[i] = "acme/shared/" + q.Gold[i]
+		}
+		questions = append(questions, q)
+	}
+	measure := func(tier int) (first, page int) {
+		for _, q := range questions {
 			r, err := s.Search(ctx, Query{Text: q.Q, Tier: tier})
 			if err != nil {
 				t.Fatal(err)
 			}
-			total++
-			for i, h := range r.Hits {
-				hit := false
-				for _, g := range q.Gold {
-					hit = hit || h.Path == "acme/shared/"+g
-				}
-				if hit {
-					page++
-					if i == 0 {
-						first++
-					}
-					break
-				}
+			i := slices.IndexFunc(r.Hits, func(h Hit) bool { return slices.Contains(q.Gold, h.Path) })
+			if i == 0 {
+				first++
+			}
+			if i >= 0 {
+				page++
 			}
 		}
+		return first, page
+	}
+	total := len(questions)
+	for tier := 1; tier <= 3; tier++ {
+		first, page := measure(tier)
 		t.Logf("tier %d: first %d/%d, on the page %d/%d", tier, first, total, page, total)
 		if page*10 < total*9 {
 			t.Errorf("tier %d answers only %d of %d questions", tier, page, total)
 		}
+	}
+	// Votes on half of the questions must not cost the other half an answer.
+	first, page := measure(1)
+	for i, q := range questions {
+		if i%2 == 0 {
+			if _, err := s.Vote(ctx, q.Gold[:1], Useful, q.Q, "me", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	votedFirst, votedPage := measure(1)
+	t.Logf("tier 1 after votes on every second question: first %d/%d, on the page %d/%d", votedFirst, total, votedPage, total)
+	if votedPage < page || votedFirst < first+5 {
+		t.Errorf("votes: first %d to %d, on the page %d to %d", first, votedFirst, page, votedPage)
 	}
 }

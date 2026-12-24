@@ -102,6 +102,7 @@ func (s *Store) Erase(ctx context.Context, p string) error {
 			"UPDATE links SET dst = NULL WHERE dst = ?",
 			"DELETE FROM revisions WHERE doc_id = ?",
 			"DELETE FROM aliases WHERE doc_id = ?",
+			"DELETE FROM votes WHERE doc_id = ?",
 			"DELETE FROM docs WHERE id = ?",
 		} {
 			if _, err := tx.ExecContext(ctx, q, doc.id); err != nil {
