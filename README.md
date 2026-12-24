@@ -56,9 +56,16 @@ Then add the plugin. It reminds Claude to search before it investigates, and to 
 claude plugin install saerok --marketplace poorants/saerok
 ```
 
-Restart Claude Code and tell it something worth keeping: *"Save to saerok why we chose SQLite."* In another session, ask about it.
+Restart Claude Code. Any other agent that can start a local MCP server works the same way: the command is `saerok mcp`.
 
-Any other agent that can start a local MCP server works the same way: the command is `saerok mcp`.
+## Try it
+
+Say these to your agent in a git repository that has a remote:
+
+1. **Save a decision.** *"Save to saerok why we chose SQLite over PostgreSQL: one file to back up, and nobody has to run a server."* The agent looks for a document on the subject, then extends it or writes a new one, with a note on why.
+2. **Get it back.** In a new session: *"Why do we use SQLite here?"* The agent searches Saerok before it reads through the code, and answers from the document.
+3. **Bring in what you have.** *"Bring this repository's notes into saerok."* The agent shows a table of what would go where, and saves nothing until you agree.
+4. **Look after it.** *"Check the links in saerok."* The agent lists broken links and documents nothing links to, and offers to put them right.
 
 ## What you get
 
@@ -119,7 +126,9 @@ The plugin speaks at three moments, only in a git repository with a remote, and 
 - **When you say goodbye**, in Korean or English, such as "wrap up" or "마무리하자": save what is worth keeping.
 - **In a long session**, at most every 30 minutes: is there something worth saving?
 
-It downloads the matching `saerok` release once and checks it. The reminders themselves use no network and read nothing but the address of the git remote. If anything goes wrong they stay silent. To change them, set these variables:
+The first session after an install or an update downloads the matching `saerok` release from this repository's GitHub releases and compares it with the release's checksums. The hooks start it through `git`, because Git brings a shell on Windows too.
+
+After that the reminders use no network. They read the address of the git remote, and look for a goodbye in your message without storing or sending it. If anything goes wrong they stay silent. To change them, set these variables:
 
 | Variable | Effect |
 |---|---|
@@ -127,6 +136,25 @@ It downloads the matching `saerok` release once and checks it. The reminders the
 | `SAEROK_CAPTURE_COOLDOWN_MIN=60` | At most one an hour in a long session |
 | `SAEROK_CAPTURE_PHRASES="see you, 퇴근"` | Your own words for goodbye, instead of the built-in ones |
 | `SAEROK_CAPTURE_OWNERS="acme, you"` | Only in repositories of these owners |
+
+## Privacy
+
+Saerok has no account, no telemetry, and no server of ours. Nothing reaches the author.
+
+- **What is kept:** the documents your agent or you save, with their history, who changed them and why, and which document answered which question. They are in one database file on your computer, or on the server you run yourself. A server also keeps the name and Tailscale account of each person and device that uses it, and when a device was first and last seen. The plugin does not record your conversations.
+- **Who sees it:** what your agent reads from Saerok becomes part of its conversation, so it goes to the provider of the model you use, like any file the agent opens. With `saerok serve`, the people you let in see it too.
+- **What goes over the network:** the download from GitHub, and with `saerok serve` the traffic between your own devices over Tailscale.
+- **How long:** until you erase it. Moving a document to the archive keeps it. An admin can erase one for good on the web page; backups and exports you made earlier still have it. Deleting the database file (`saerok path` shows it) removes everything.
+
+## When something does not work
+
+| What you see | What to do |
+|---|---|
+| The agent says it has no `brain_*` tools | `claude mcp list` should show `saerok` as connected. If it does not, add it again with the command from [Start](#start) and restart Claude Code |
+| No reminders | They need a git repository with a remote named `origin`. Start Claude Code with `claude --debug` to see why the program could not be downloaded |
+| The agent is refused an owner | `saerok owners` limits whose repositories are taken. `saerok owners --all` takes everyone's |
+
+Anything else: [open an issue](https://github.com/poorants/saerok/issues). For a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Coming from engram
 

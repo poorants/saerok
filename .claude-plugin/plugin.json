@@ -1,0 +1,31 @@
+{
+  "name": "saerok",
+  "displayName": "Saerok",
+  "description": "Reminds Claude to search your Saerok knowledge base before investigating, and to save what is worth keeping when a session ends. Brings the skill for looking after the documents. Connect the saerok MCP server first.",
+  "author": {
+    "name": "poorants",
+    "url": "https://github.com/poorants"
+  },
+  "homepage": "https://github.com/poorants/saerok",
+  "repository": "https://github.com/poorants/saerok",
+  "license": "MIT",
+  "keywords": [
+    "knowledge-base",
+    "memory",
+    "mcp",
+    "markdown",
+    "sqlite",
+    "korean"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/poorants/saerok#readme",
+  "supportUrl": "https://github.com/poorants/saerok/issues",
+  "privacyPolicyUrl": "https://github.com/poorants/saerok#privacy",
+  "network": {
+    "hosts": [
+      "github.com",
+      "objects.githubusercontent.com",
+      "release-assets.githubusercontent.com"
+    ]
+  }
+}
