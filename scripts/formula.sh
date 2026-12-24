@@ -30,6 +30,10 @@ if tags:
         print("    sha256 cellar: " + cellar(t["cellar"]) + ", " + (tag + ":").ljust(width) + " \"" + t["sha256"] + "\"")
     print("  end\n")' "$from"
 }
+bottles=$(bottles)
+[ -z "$bottles" ] || bottles="
+$bottles
+"
 mac=$(sum darwin_arm64) arm=$(sum linux_arm64) amd=$(sum linux_amd64)
 cat <<RUBY
 class Saerok < Formula
@@ -37,8 +41,7 @@ class Saerok < Formula
   homepage "https://github.com/poorants/saerok"
   version "${version#v}"
   license "MIT"
-
-$(bottles)
+$bottles
   on_macos do
     depends_on arch: :arm64
     on_arm do
