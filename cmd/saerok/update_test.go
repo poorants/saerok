@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/poorants/saerok/internal/store"
@@ -55,8 +56,16 @@ func TestWhatAServiceRuns(t *testing.T) {
 }
 
 type published struct {
+	mu     sync.Mutex
 	latest string
 	files  map[string][]byte
+}
+
+// put publishes a file, or takes it away with nil.
+func (p *published) put(name string, b []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.files[name] = b
 }
 
 func (p *published) add(t *testing.T, key ed25519.PrivateKey, v string, program []byte) {
@@ -78,19 +87,23 @@ func (p *published) add(t *testing.T, key ed25519.PrivateKey, v string, program 
 		g.Close()
 	}
 	sums := []byte(fmt.Sprintf("%x  %s\n", sha256.Sum256(b.Bytes()), name))
-	p.latest = v
 	at := "/download/" + v + "/"
-	p.files[at+name] = b.Bytes()
-	p.files[at+"SHA256SUMS"] = sums
-	p.files[at+"SHA256SUMS.sig"] = ed25519.Sign(key, sums)
+	p.put(at+name, b.Bytes())
+	p.put(at+"SHA256SUMS", sums)
+	p.put(at+"SHA256SUMS.sig", ed25519.Sign(key, sums))
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.latest = v
 }
 
 func (p *published) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if r.URL.Path == "/latest" {
 		http.Redirect(w, r, "/tag/"+p.latest, http.StatusFound)
 		return
 	}
-	if b, ok := p.files[r.URL.Path]; ok {
+	if b := p.files[r.URL.Path]; b != nil {
 		w.Write(b)
 	} else if !strings.HasPrefix(r.URL.Path, "/tag/") {
 		http.NotFound(w, r)
@@ -170,17 +183,17 @@ func TestUpdate(t *testing.T) {
 		is("v1.0.0")
 	}
 	sig := p.files["/download/v1.1.0/SHA256SUMS.sig"]
-	delete(p.files, "/download/v1.1.0/SHA256SUMS.sig")
+	p.put("/download/v1.1.0/SHA256SUMS.sig", nil)
 	refused("not signed yet")
 	_, other, _ := ed25519.GenerateKey(nil)
-	p.files["/download/v1.1.0/SHA256SUMS.sig"] = ed25519.Sign(other, p.files["/download/v1.1.0/SHA256SUMS"])
+	p.put("/download/v1.1.0/SHA256SUMS.sig", ed25519.Sign(other, p.files["/download/v1.1.0/SHA256SUMS"]))
 	refused("signature of release v1.1.0 is wrong")
-	p.files["/download/v1.1.0/SHA256SUMS.sig"] = sig
+	p.put("/download/v1.1.0/SHA256SUMS.sig", sig)
 	for name, b := range p.files {
 		if strings.Contains(name, "saerok_") {
-			p.files[name] = append([]byte{'x'}, b...)
+			p.put(name, append([]byte{'x'}, b...))
 			refused("checksum")
-			p.files[name] = b
+			p.put(name, b)
 		}
 	}
 	if out, err := say("update"); err != nil || !strings.Contains(out, "Updated saerok v1.0.0 to v1.1.0") {
