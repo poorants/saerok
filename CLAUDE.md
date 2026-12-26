@@ -13,6 +13,6 @@
 - `cmd/saerok/service.go` writes the systemd, launchd and Task Scheduler definitions. CI has no Tailscale, so try a change by hand on all three: install, kill the process, stop, uninstall. A background process on a Mac or on Windows does not have what your terminal has.
 - `cmd/saerok/hook.go` must stay offline and silent on any error: it runs inside every Claude Code session. Hooks reach it only through `hooks/saerok-launch`; `scripts/plugin_test.py` checks that.
 - The plugin is the whole repository: `.claude-plugin/plugin.json`, `hooks/hooks.json`, `skills/`. `plugin.json` has no `version` on purpose: the commit is the version, so a merge reaches everyone. With one, a forgotten bump would leave people on the old copy. Never add a `bin/` folder: claude.ai refuses plugins that have one.
-- `saerok.version` is the release the plugin downloads. Raise it only after that release is out.
+- `saerok.version` is the release the plugin downloads. The plugin uses it for the hooks and nothing else, so raise it only when `cmd/saerok/hook.go` changed, and after that release is out: every raise makes each device download 7 MB. A change to the server or its tools reaches the devices through the server.
 - After a release, copy `saerok.rb` from it to `poorants/homebrew-tap`.
 - `internal/store/testdata/corpus` is test data about Saerok's predecessor, engram. It does not describe this program.
