@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -31,9 +32,11 @@ const serviceUsage = `saerok service keeps "saerok serve" running in the backgro
   saerok service install [--port N] [--owner you@example.com] [--https]
                              set it up and start it; again to change the settings
   saerok service status      is it running, and at which address
-  saerok service restart     after an upgrade
+  saerok service restart     after a package manager updated the program
   saerok service stop        turn it off, until you start it again
   saerok service start
+  saerok service auto-update on|off
+                             go to each new release by itself, at night
   saerok service uninstall   remove it; your documents stay
 `
 
@@ -72,7 +75,15 @@ type supervisor interface {
 	// start and stop also decide what happens after a restart of the system.
 	start(ctx context.Context) error
 	stop(ctx context.Context) error
+	// pause stops it for a moment: if the device is switched off now, it still
+	// comes back with it, where the system allows that.
+	pause(ctx context.Context) error
 	remove(ctx context.Context) error
+	// schedule runs "saerok update --nightly" every night. unschedule is fine
+	// with there being nothing to end.
+	schedule(ctx context.Context, program string) error
+	unschedule(ctx context.Context) error
+	scheduled(ctx context.Context) bool
 	// logs tells a person where to look.
 	logs() string
 }
@@ -89,6 +100,7 @@ func service(ctx context.Context, args []string, db string) error {
 		fl.IntVar(&want.port, "port", defaultPort, "port to use")
 		fl.StringVar(&want.owner, "owner", "", "the Tailscale account that owns the server, if this device is tagged")
 		fl.BoolVar(&want.https, "https", false, "use the certificate Tailscale gives this device")
+	case "auto-update":
 	case "status", "restart", "stop", "start", "uninstall":
 	default:
 		return fmt.Errorf("unknown command %q; see saerok service help", args[0])
@@ -99,7 +111,7 @@ func service(ctx context.Context, args []string, db string) error {
 		}
 		return err
 	}
-	if fl.NArg() > 0 {
+	if fl.NArg() > 0 && args[0] != "auto-update" {
 		return fmt.Errorf("saerok service %s does not take %q", args[0], fl.Arg(0))
 	}
 	sup, err := newSupervisor()
@@ -115,7 +127,8 @@ func service(ctx context.Context, args []string, db string) error {
 	if err != nil {
 		return err
 	}
-	if old != "" && !strings.Contains(old, serviceMark) {
+	byHand := old != "" && !strings.Contains(old, serviceMark)
+	if byHand && args[0] != "status" && args[0] != "auto-update" {
 		return errors.New("there is a Saerok service here that was set up by hand; remove it first, or keep looking after it yourself")
 	}
 	if args[0] == "install" {
@@ -129,11 +142,13 @@ func service(ctx context.Context, args []string, db string) error {
 		return errors.New("there is no Saerok service here; set it up with: saerok service install")
 	}
 	switch args[0] {
+	case "auto-update":
+		return autoUpdate(ctx, sup, strings.Join(fl.Args(), " "))
 	case "uninstall":
 		if err := sup.stop(ctx); err != nil {
 			return err
 		}
-		if err := sup.remove(ctx); err != nil {
+		if err := errors.Join(sup.unschedule(ctx), sup.remove(ctx)); err != nil {
 			return err
 		}
 		fmt.Println("The service is gone. Your documents were not touched.")
@@ -148,6 +163,9 @@ func service(ctx context.Context, args []string, db string) error {
 		if err := sup.stop(ctx); err != nil {
 			return err
 		}
+		if err := quiet(ctx, sup, old); err != nil {
+			return err
+		}
 		fallthrough
 	case "start":
 		if err := sup.start(ctx); err != nil {
@@ -155,7 +173,13 @@ func service(ctx context.Context, args []string, db string) error {
 		}
 		return report(ctx, sup, old, 30*time.Second)
 	default:
-		return report(ctx, sup, old, 0)
+		if err := report(ctx, sup, old, 0); err != nil {
+			return err
+		}
+		if sup.scheduled(ctx) {
+			fmt.Println("It updates itself at night.")
+		}
+		return nil
 	}
 }
 
@@ -230,9 +254,19 @@ var (
 
 // report asks the server itself whether it runs, and says where it is.
 func report(ctx context.Context, sup supervisor, definition string, wait time.Duration) error {
-	node, err := tailnet.Self(ctx)
+	address, err := answers(ctx, sup, definition, wait)
 	if err != nil {
 		return err
+	}
+	fmt.Print("Saerok is running in the background.\n\n", addresses(address), "\n", sup.logs(), "\n")
+	return nil
+}
+
+// answers waits for the server to answer, and returns its address.
+func answers(ctx context.Context, sup supervisor, definition string, wait time.Duration) (string, error) {
+	node, err := tailnet.Self(ctx)
+	if err != nil {
+		return "", err
 	}
 	port, scheme := strconv.Itoa(defaultPort), "http"
 	if m := portIn.FindStringSubmatch(definition); m != nil {
@@ -252,12 +286,22 @@ func report(ctx context.Context, sup supervisor, definition string, wait time.Du
 	address := fmt.Sprintf("%s://%s:%s", scheme, node.Name, port)
 	for end := time.Now().Add(wait); !healthy(ctx, c, address+"/healthz"); {
 		if time.Now().After(end) || ctx.Err() != nil {
-			return fmt.Errorf("the service is set up, but nothing answers at %s: it is stopped, or it cannot start\n%s", address, sup.logs())
+			return "", fmt.Errorf("the service is set up, but nothing answers at %s: it is stopped, or it cannot start\n%s", address, sup.logs())
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	fmt.Print("Saerok is running in the background.\n\n", addresses(address), "\n", sup.logs(), "\n")
-	return nil
+	return address, nil
+}
+
+// quiet waits for a stopped server to be gone. Windows says it has ended one
+// while that still answers, and would not start another beside it.
+func quiet(ctx context.Context, sup supervisor, definition string) error {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
+		if _, err := answers(ctx, sup, definition, 0); err != nil {
+			return ctx.Err()
+		}
+	}
+	return errors.New("the server was told to stop, but still answers")
 }
 
 func healthy(ctx context.Context, c *http.Client, url string) bool {
@@ -332,6 +376,11 @@ func do(ctx context.Context, name string, args ...string) (string, error) {
 	return string(out), nil
 }
 
+func there(file string) bool {
+	_, err := os.Stat(file)
+	return err == nil
+}
+
 func readIfThere(file string) (string, error) {
 	b, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
@@ -367,7 +416,7 @@ func (d systemd) ctl(ctx context.Context, args ...string) error {
 }
 
 func (d systemd) check() error {
-	if d.system && os.Getenv("SUDO_USER") != "" && os.Getenv("SUDO_USER") != "root" {
+	if u := os.Getenv("SUDO_USER"); d.system && u != "" && u != "root" && !there(d.file) {
 		return errors.New("run this without sudo: the service belongs to you, and so does its database")
 	}
 	if _, err := os.Stat("/run/systemd/system"); err != nil {
@@ -421,6 +470,66 @@ func (d systemd) stop(ctx context.Context) error {
 	return d.ctl(ctx, "disable", "--now", "saerok.service")
 }
 
+func (d systemd) pause(ctx context.Context) error { return d.ctl(ctx, "stop", "saerok.service") }
+
+func (d systemd) beside(name string) string { return filepath.Join(filepath.Dir(d.file), name) }
+
+func (d systemd) scheduled(context.Context) bool { return there(d.beside("saerok-update.timer")) }
+
+func (d systemd) schedule(ctx context.Context, program string) error {
+	service, timer := updateUnits(program, d.system)
+	if err := errors.Join(writeFile(d.beside("saerok-update.service"), service), writeFile(d.beside("saerok-update.timer"), timer)); err != nil {
+		return err
+	}
+	if err := d.ctl(ctx, "daemon-reload"); err != nil {
+		return err
+	}
+	return d.ctl(ctx, "enable", "--now", "saerok-update.timer")
+}
+
+func (d systemd) unschedule(ctx context.Context) error {
+	if !d.scheduled(ctx) {
+		return nil
+	}
+	if err := d.ctl(ctx, "disable", "--now", "saerok-update.timer"); err != nil {
+		return err
+	}
+	if err := errors.Join(os.Remove(d.beside("saerok-update.timer")), os.Remove(d.beside("saerok-update.service"))); err != nil {
+		return err
+	}
+	return d.ctl(ctx, "daemon-reload")
+}
+
+func updateUnits(program string, system bool) (service, timer string) {
+	who := ""
+	if system {
+		who = "User=root\n" // or there would be no HOME
+	}
+	service = fmt.Sprintf(`# Written by saerok service auto-update on; off removes it.
+[Unit]
+Description=Update Saerok to the newest release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+%sExecStart=%s update --nightly
+`, who, unitQuote(program))
+	timer = `# Written by saerok service auto-update on; off removes it.
+[Unit]
+Description=Update Saerok every night
+
+[Timer]
+OnCalendar=*-*-* 04:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`
+	return service, timer
+}
+
 func (d systemd) remove(ctx context.Context) error {
 	if err := os.Remove(d.file); err != nil {
 		return err
@@ -435,10 +544,12 @@ func (d systemd) logs() string {
 	return "Log: journalctl --user -u saerok"
 }
 
+func unitQuote(a string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`).Replace(a) + `"`
+}
+
 func unit(s server, system bool) string {
-	quote := func(a string) string {
-		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`).Replace(a) + `"`
-	}
+	quote := unitQuote
 	var run strings.Builder
 	run.WriteString(quote(s.program))
 	for _, a := range s.args() {
@@ -511,6 +622,10 @@ func (d launchd) stop(ctx context.Context) error {
 	if _, err := do(ctx, "launchctl", "disable", d.domain()+"/"+launchdLabel); err != nil {
 		return err
 	}
+	return d.pause(ctx)
+}
+
+func (d launchd) pause(ctx context.Context) error {
 	if !d.loaded(ctx) {
 		return nil
 	}
@@ -525,6 +640,49 @@ func (d launchd) stop(ctx context.Context) error {
 		time.Sleep(250 * time.Millisecond)
 	}
 	return nil
+}
+
+func (d launchd) updateFile() string {
+	return strings.TrimSuffix(d.file, ".plist") + ".update.plist"
+}
+
+func (d launchd) scheduled(context.Context) bool { return there(d.updateFile()) }
+
+func (d launchd) schedule(ctx context.Context, program string) error {
+	if err := d.unschedule(ctx); err != nil {
+		return err
+	}
+	if err := writeFile(d.updateFile(), updatePlist(program, strings.TrimSuffix(d.log, ".log")+"-update.log", rand.IntN(60))); err != nil {
+		return err
+	}
+	_, err := do(ctx, "launchctl", "bootstrap", d.domain(), d.updateFile())
+	return err
+}
+
+func (d launchd) unschedule(ctx context.Context) error {
+	if !d.scheduled(ctx) {
+		return nil
+	}
+	do(ctx, "launchctl", "bootout", d.domain()+"/"+launchdLabel+".update") // it may not be loaded
+	return os.Remove(d.updateFile())
+}
+
+// updatePlist runs at a minute of its own, so that not every Mac asks at once.
+// A Mac that sleeps then does it when it wakes.
+func updatePlist(program, log string, minute int) string {
+	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Written by saerok service auto-update on; off removes it. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>%s.update</string>
+  <key>ProgramArguments</key>
+  <array><string>%s</string><string>update</string><string>--nightly</string><string>--log</string><string>%s</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>%d</integer></dict>
+</dict>
+</plist>
+`, launchdLabel, escapeXML(program), escapeXML(log), minute)
 }
 
 func (d launchd) remove(ctx context.Context) error {
@@ -568,11 +726,11 @@ func plist(s server, log string) string {
 
 // scheduler is Windows' Task Scheduler. A real Windows service would run as the
 // system account a program that the user, and so anything the user runs, can
-// replace. A task runs as the user, with no more rights than they have, and
-// without a window or a stored password.
+// replace. A task runs as the user, without a window or a stored password. For
+// an administrator it does have their full rights, LeastPrivilege or not.
 type scheduler struct{ log string }
 
-const taskName = "Saerok"
+const taskName, updateTaskName = "Saerok", "Saerok update"
 
 func (scheduler) check() error {
 	if !elevated() {
@@ -591,6 +749,11 @@ func (scheduler) read(ctx context.Context) (string, error) {
 }
 
 func (d scheduler) write(ctx context.Context, s server) error {
+	s.log = d.log
+	return createTask(ctx, taskName, func(sid string) string { return task(s, sid) })
+}
+
+func createTask(ctx context.Context, name string, definition func(sid string) string) error {
 	me, err := user.Current()
 	if err != nil {
 		return err
@@ -600,17 +763,16 @@ func (d scheduler) write(ctx context.Context, s server) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	s.log = d.log
 	// schtasks reads other alphabets only from UTF-16.
 	u := binary.LittleEndian.AppendUint16(nil, 0xFEFF)
-	for _, c := range utf16.Encode([]rune(task(s, me.Uid))) {
+	for _, c := range utf16.Encode([]rune(definition(me.Uid))) {
 		u = binary.LittleEndian.AppendUint16(u, c)
 	}
 	file := filepath.Join(dir, "task.xml")
 	if err := os.WriteFile(file, u, 0o600); err != nil {
 		return err
 	}
-	_, err = do(ctx, "schtasks", "/create", "/tn", taskName, "/xml", file, "/f")
+	_, err = do(ctx, "schtasks", "/create", "/tn", name, "/xml", file, "/f")
 	return err
 }
 
@@ -631,6 +793,27 @@ func (scheduler) stop(ctx context.Context) error {
 	return err
 }
 
+// pause has to turn it off, or its timer would start it again within a minute.
+func (d scheduler) pause(ctx context.Context) error { return d.stop(ctx) }
+
+func (d scheduler) schedule(ctx context.Context, program string) error {
+	return createTask(ctx, updateTaskName, func(sid string) string {
+		return updateTask(program, strings.TrimSuffix(d.log, "serve.log")+"update.log", sid)
+	})
+}
+
+func (scheduler) scheduled(ctx context.Context) bool {
+	return exec.CommandContext(ctx, "schtasks", "/query", "/tn", updateTaskName).Run() == nil
+}
+
+func (d scheduler) unschedule(ctx context.Context) error {
+	if !d.scheduled(ctx) {
+		return nil
+	}
+	_, err := do(ctx, "schtasks", "/delete", "/tn", updateTaskName, "/f")
+	return err
+}
+
 func (scheduler) remove(ctx context.Context) error {
 	_, err := do(ctx, "schtasks", "/delete", "/tn", taskName, "/f")
 	return err
@@ -648,16 +831,28 @@ func task(s server, sid string) string {
 			args[i] = `"` + a + `"` // a path or an address: it has no quotes of its own
 		}
 	}
-	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Saerok, a knowledge base for coding agents. %s.</Description></RegistrationInfo>
-  <Triggers>
-    <BootTrigger><Enabled>true</Enabled></BootTrigger>
+	return taskXML("Saerok, a knowledge base for coding agents. "+serviceMark, `<BootTrigger><Enabled>true</Enabled></BootTrigger>
     <TimeTrigger>
       <Repetition><Interval>PT1M</Interval></Repetition>
       <StartBoundary>2026-01-01T00:00:00</StartBoundary>
       <Enabled>true</Enabled>
-    </TimeTrigger>
+    </TimeTrigger>`, sid, s.program, strings.Join(args, " "))
+}
+
+func updateTask(program, log, sid string) string {
+	return taskXML("Updates Saerok every night. Written by saerok service auto-update on", `<CalendarTrigger>
+      <StartBoundary>2026-01-01T04:00:00</StartBoundary>
+      <RandomDelay>PT1H</RandomDelay>
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+    </CalendarTrigger>`, sid, program, `update --nightly --log "`+log+`"`)
+}
+
+func taskXML(description, triggers, sid, program, args string) string {
+	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>%s.</Description></RegistrationInfo>
+  <Triggers>
+    %s
   </Triggers>
   <Principals><Principal id="Author"><UserId>%s</UserId><LogonType>S4U</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
@@ -670,5 +865,5 @@ func task(s server, sid string) string {
   </Settings>
   <Actions Context="Author"><Exec><Command>%s</Command><Arguments>%s</Arguments></Exec></Actions>
 </Task>
-`, serviceMark, sid, escapeXML(s.program), escapeXML(strings.Join(args, " ")))
+`, description, triggers, sid, escapeXML(program), escapeXML(args))
 }

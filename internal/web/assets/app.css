@@ -38,6 +38,7 @@ small, .quiet { color: var(--quiet); font-size: 14px; }
 .top nav { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 14px; }
 .top nav a:not(.button) { text-decoration: none; color: var(--quiet); }
 .top nav a:not(.button):hover, .top nav a[aria-current] { color: var(--text); }
+.newer { width: min(100% - 40px, 1040px); margin: 0 auto 16px; color: var(--quiet); font-size: 14px; }
 footer { width: min(100% - 40px, 1040px); margin: 0 auto; padding: 16px 0 24px; border-top: 1px solid var(--line); color: var(--quiet); font-size: 13px; display: flex; justify-content: space-between; gap: 16px; }
 
 input, select, textarea { width: 100%; font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 0 12px; height: 40px; transition: border-color var(--ease), box-shadow var(--ease); }

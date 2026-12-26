@@ -34,6 +34,7 @@ const usage = `saerok keeps what your coding agents learn, and brings it back.
   saerok ui                           open the web page for this computer
   saerok serve                        share it with your devices over Tailscale
   saerok service install              keep "saerok serve" running, also after a restart
+  saerok update                       go to the newest release, and take the server along
   saerok search [--tier N] <question> search from the terminal
   saerok import [--into owner/repo] <folder>
                                       add a folder of Markdown files
@@ -97,6 +98,8 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return service(ctx, args[1:], file)
+	case "update":
+		return update(ctx, args[1:])
 	case "mcp", "ui", "serve", "search", "image", "import", "export", "backup", "restore", "owners", "path":
 	default:
 		return fmt.Errorf("unknown command %q; see saerok help", args[0])
@@ -148,7 +151,7 @@ func run(ctx context.Context, args []string) error {
 		}
 		return err
 	case "serve":
-		return serve(ctx, s, *port, *owner, *https)
+		return serve(ctx, s, file, *port, *owner, *https)
 	case "ui":
 		return ui(ctx, s, *port, !*noOpen)
 	case "search":

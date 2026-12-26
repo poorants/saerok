@@ -47,6 +47,8 @@ type Config struct {
 	Address  string // where agents connect
 	Owner    string
 	Refusals func() []Refusal
+	// Update is a newer release and the command that brings it, if there is one.
+	Update func() (version, command string)
 }
 
 type site struct {
@@ -151,12 +153,16 @@ type view struct {
 	Shared         bool
 	CanEdit, Admin bool
 	Version        string
+	Newer, Command string // for an admin
 	Data           any
 }
 
 func (s *site) show(w http.ResponseWriter, r *http.Request, u User, status int, name, title string, data any) error {
 	v := view{Title: title, Page: strings.TrimSuffix(name, ".html"), Q: r.FormValue("q"), User: u, Shared: s.Address != "",
 		CanEdit: Allows(u.Role, store.Editor), Admin: Allows(u.Role, store.Admin), Version: s.Version, Data: data}
+	if v.Admin && s.Update != nil {
+		v.Newer, v.Command = s.Update()
+	}
 	var b bytes.Buffer
 	if err := s.pages[name].Execute(&b, v); err != nil {
 		return err

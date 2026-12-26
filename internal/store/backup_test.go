@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -115,5 +116,50 @@ func TestRestoreFromAnOlderVersion(t *testing.T) {
 	}
 	if v, err := s.Vote(ctx, []string{"a/b/areas/c.md"}, Useful, "q", "me", ""); err != nil || v[0].Status != "recorded" {
 		t.Error(v, err)
+	}
+}
+
+func TestUndoAMigration(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "s.db")
+	s, err := Open(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(body string) {
+		t.Helper()
+		if _, err := s.Put(ctx, "acme/shop/areas/deploy.md", body, "me", "n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("# Deploy\n\nbefore")
+	backup, _, err := s.Backup(ctx, filepath.Join(dir, "b"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put("# Deploy\n\nafter")
+	if err := Undo(ctx, file, backup); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Get(ctx, "acme/shop/areas/deploy.md"); err != nil || !strings.Contains(d.Body, "after") {
+		t.Fatal("undid what was no migration", err)
+	}
+	if _, err := s.db.Exec("CREATE TABLE later (x); PRAGMA user_version = 99"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := Open(ctx, file); err == nil {
+		t.Fatal("opened a newer database")
+	}
+	if err := Undo(ctx, file, backup); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if d, err := s.Get(ctx, "acme/shop/areas/deploy.md"); err != nil || !strings.Contains(d.Body, "before") {
+		t.Fatal("not as it was", err)
 	}
 }

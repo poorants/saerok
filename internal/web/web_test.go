@@ -265,3 +265,22 @@ func TestPictures(t *testing.T) {
 		t.Error("the picture is not counted")
 	}
 }
+
+func TestNewerRelease(t *testing.T) {
+	s, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for role, want := range map[string]bool{store.Admin: true, store.Viewer: false} {
+		for command, text := range map[string]string{"saerok update": "<code>saerok update</code>", "": "It did not work on this server"} {
+			h := New(Config{Store: s, Version: "v1.0.0", Address: "x", User: func(*http.Request) User { return User{Name: "a", Role: role} },
+				Update: func() (string, string) { return "v1.1.0", command }})
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+			if strings.Contains(w.Body.String(), text) != want {
+				t.Errorf("%s, %q: %s", role, command, w.Body)
+			}
+		}
+	}
+}

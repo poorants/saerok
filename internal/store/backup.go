@@ -168,9 +168,43 @@ func (s *Store) Restore(ctx context.Context, file string) (Contents, error) {
 	if err != nil {
 		return c, err
 	}
-	conn, err := s.db.Conn(ctx)
-	if err != nil {
+	if err := replace(ctx, s.db, file); err != nil {
 		return c, err
+	}
+	return c, s.migrate(ctx) // the backup may be from an older version
+}
+
+// Undo brings back a backup if the database has been migrated since, by a
+// version that then turned out not to work. This version could not open it any
+// more, so it does not try. Without a migration nothing needs to be undone.
+func Undo(ctx context.Context, file, backup string) error {
+	if _, err := Inspect(ctx, backup); err != nil {
+		return err
+	}
+	var is, was int
+	db, err := sql.Open("sqlite", uri(file, "_pragma=busy_timeout(10000)"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&is); err != nil {
+		return err
+	}
+	old, err := sql.Open("sqlite", uri(backup, "mode=ro&immutable=1"))
+	if err != nil {
+		return err
+	}
+	defer old.Close()
+	if err := old.QueryRowContext(ctx, "PRAGMA user_version").Scan(&was); err != nil || is == was {
+		return err
+	}
+	return replace(ctx, db, backup)
+}
+
+func replace(ctx context.Context, db *sql.DB, file string) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
 	}
 	err = conn.Raw(func(driver any) error {
 		b, err := driver.(interface {
@@ -182,8 +216,5 @@ func (s *Store) Restore(ctx context.Context, file string) (Contents, error) {
 		_, err = b.Step(-1) // one transaction: all of it or nothing
 		return errors.Join(err, b.Finish())
 	})
-	if err = errors.Join(err, conn.Close()); err != nil {
-		return c, err
-	}
-	return c, s.migrate(ctx) // the backup may be from an older version
+	return errors.Join(err, conn.Close())
 }

@@ -64,7 +64,8 @@ On one device, ask the agent: *"Save to saerok that our test server restarts eve
 |---|---|
 | `saerok service install` | Set it up and start it. Run it again with other options to change them: `--port`, `--owner`, `--https` |
 | `saerok service status` | Is it running, at which address, and where its log is |
-| `saerok service restart` | Use it after an upgrade |
+| `saerok service restart` | Use it after Homebrew or winget updated the program |
+| `saerok service auto-update on` | Go to each new release by itself, at night. `off` ends that |
 | `saerok service stop` | Turn it off. It stays off, also after a restart of the device, until `saerok service start` |
 | `saerok service uninstall` | Remove the service. The documents stay |
 
@@ -79,6 +80,26 @@ The service shares the database that `saerok path` shows at the moment you insta
 On Windows, Tailscale normally waits until someone signs in. Turn on [Run unattended](https://tailscale.com/kb/1088/run-unattended) in its menu, with the same Windows account, if Saerok should be there before that.
 
 With Homebrew, `brew services start saerok` does the same. Use one or the other. Without systemd, for example in a container, let whatever starts your other programs run `saerok serve`.
+
+## Keep it up to date
+
+When there is a newer release, admins see it at the bottom of the web page. On the sharing device, run:
+
+```bash
+saerok update
+```
+
+It downloads the release and checks its signature, stops the server for a few seconds, copies the database, and starts the new version. If that one cannot open the database or does not answer, the old version and the old database are put back. The last three copies stay next to the database, in `before-update`.
+
+To have this done every night between 4 and 5 o'clock:
+
+```bash
+saerok service auto-update on
+```
+
+A release that did not work is not tried again; Saerok waits for the next one. This is off unless you turn it on, because a new version may change the database so that an older one cannot open it. It needs a copy installed with the script: Homebrew and winget update their own.
+
+The devices that connect to the server have nothing to update. They get its tools anew with each session.
 
 ## Who can get in
 
@@ -176,5 +197,6 @@ The server can keep running. What was there before is saved next to the database
 | `address already in use` | Another `saerok serve` or the service is running, or choose another port with `--port` |
 | `This Saerok belongs to …` | The device is signed in as someone else, or tagged. Sign in as you, or let it in on the People page |
 | `this device is tagged` | Name the owner: `--owner you@example.com`, after `saerok serve` or `saerok service install` |
+| `is not signed yet` | A release is signed a little after it appears. Try again later |
 | `nothing answers at …` | The log, named below the message, says why it did not start |
 | The agent cannot connect | Open the address with `curl` on that device. A timeout means Tailscale is off on one side, or your tailnet's [access rules](https://tailscale.com/kb/1018/acls) block the port |

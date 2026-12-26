@@ -23,6 +23,7 @@
   </nav>
 </header>
 <main id="main">{{template "body" .}}</main>
+{{if .Newer}}<aside class="newer">Saerok <a href="https://github.com/poorants/saerok/releases/tag/{{.Newer}}" rel="noreferrer">{{.Newer}}</a> is out.{{if .Command}} On the server, run <code>{{.Command}}</code>{{else}} It did not work on this server, so {{.Version}} is still running.{{end}}</aside>{{end}}
 <footer>{{if .Shared}}Signed in through Tailscale as {{.User.Name}}, {{.User.Role}}{{else}}Only on this computer{{end}}<span>Saerok {{.Version}}</span></footer>
 </body>
 </html>{{end}}

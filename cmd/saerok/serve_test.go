@@ -30,7 +30,7 @@ func TestWhoMayUseASharedServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	h := shared(s, "me@example.com", "http://home:7236")
+	h := shared(s, "me@example.com", "http://home:7236", &notice{})
 	ask := func(c tailnet.Caller, method, path, body string) (int, string) {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")

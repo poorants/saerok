@@ -31,7 +31,7 @@ var errTagged = errors.New("this device is tagged, so it belongs to no one; name
 // serve shares the database with the other devices of the tailnet, to agents
 // and as a web page. It listens on the Tailscale address only, never on the
 // local network or the internet.
-func serve(ctx context.Context, s *store.Store, port int, owner string, https bool) error {
+func serve(ctx context.Context, s *store.Store, db string, port int, owner string, https bool) error {
 	node, err := tailnet.Self(ctx)
 	if err != nil {
 		return err
@@ -61,7 +61,9 @@ func serve(ctx context.Context, s *store.Store, port int, owner string, https bo
 	}
 	address := fmt.Sprintf("%s://%s:%d", scheme, node.Name, port)
 	fmt.Printf("Saerok is running for %s.\n\n%s", owner, addresses(address))
-	return listen(ctx, l, secure, alive(node.Guard(shared(s, owner, address))))
+	n := &notice{db: db}
+	go n.watch(ctx)
+	return listen(ctx, l, secure, alive(node.Guard(shared(s, owner, address, n))))
 }
 
 func addresses(address string) string {
@@ -130,7 +132,7 @@ func userOf(r *http.Request) web.User {
 
 // shared answers a device of the tailnet, once it is clear whose it is: the
 // owner, or someone the owner let in.
-func shared(s *store.Store, owner, address string) func(http.ResponseWriter, *http.Request, tailnet.Caller) {
+func shared(s *store.Store, owner, address string, n *notice) func(http.ResponseWriter, *http.Request, tailnet.Caller) {
 	door := &door{refused: map[string]web.Refusal{}, seen: map[string]time.Time{}}
 	tools := mcpserver.New(s, version, `curl -sS --fail-with-body --data-binary "@FILE" -H "Content-Type: application/octet-stream" `+address+"/image")
 	mux := http.NewServeMux()
@@ -138,7 +140,7 @@ func shared(s *store.Store, owner, address string) func(http.ResponseWriter, *ht
 		u := userOf(r)
 		return tools.For(u.Name, web.Allows(u.Role, store.Editor))
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}), 16<<20))
-	mux.Handle("/", web.New(web.Config{Store: s, Version: version, Program: program(), User: userOf, Address: address + "/mcp", Owner: owner, Refusals: door.refusals}))
+	mux.Handle("/", web.New(web.Config{Store: s, Version: version, Program: program(), User: userOf, Address: address + "/mcp", Owner: owner, Refusals: door.refusals, Update: n.text}))
 	return func(w http.ResponseWriter, r *http.Request, c tailnet.Caller) {
 		u, err := roleOf(r.Context(), s, owner, c)
 		if err != nil {
