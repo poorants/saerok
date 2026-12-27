@@ -37,6 +37,30 @@ func New(s *store.Store, version, addFile string) *Server {
 	return &Server{store: s, version: version, addFile: addFile}
 }
 
+const (
+	aboutSearch = "Search the knowledge base. Returns passages with their heading path; open a document with brain_get for its full text."
+	aboutImage  = "Look at a picture that a document shows as ![what it shows](image:<id>). Open one only when its description is not enough."
+)
+
+type searchIn struct {
+	Query     string   `json:"query" jsonschema:"The whole question, as a sentence"`
+	Tier      int      `json:"tier,omitempty" jsonschema:"1 (default): up to 4 documents as short snippets. 2: up to 6 full passages. 3: up to 12 documents, archives included"`
+	Repo      string   `json:"repo,omitempty" jsonschema:"The repository you are working in; its documents rank a little higher"`
+	OnlyRepos []string `json:"onlyRepos,omitempty" jsonschema:"Search these repositories only"`
+}
+
+func (in searchIn) query() store.Query {
+	return store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos}
+}
+
+func picture(ctx context.Context, s *store.Store, id string) (*mcp.CallToolResult, error) {
+	b, err := s.ImageData(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: b, MIMEType: "image/jpeg"}}}, nil
+}
+
 // For builds the tools for one caller. author signs every change; a reader gets
 // only the tools that change nothing.
 func (sv *Server) For(author string, canWrite bool) *mcp.Server {
@@ -45,15 +69,9 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 	closed := false
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}
 
-	type searchIn struct {
-		Query     string   `json:"query" jsonschema:"The whole question, as a sentence"`
-		Tier      int      `json:"tier,omitempty" jsonschema:"1 (default): up to 4 documents as short snippets. 2: up to 6 full passages. 3: up to 12 documents, archives included"`
-		Repo      string   `json:"repo,omitempty" jsonschema:"The repository you are working in; its documents rank a little higher"`
-		OnlyRepos []string `json:"onlyRepos,omitempty" jsonschema:"Search these repositories only"`
-	}
-	add(srv, "brain_search", "Search the knowledge base. Returns passages with their heading path; open a document with brain_get for its full text.", read,
+	add(srv, "brain_search", aboutSearch, read,
 		func(ctx context.Context, in searchIn) (any, error) {
-			res, err := s.Search(ctx, store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos})
+			res, err := s.Search(ctx, in.query())
 			if canWrite {
 				sv.recent.remember(author, in.Query, res.Hits)
 			}
@@ -81,7 +99,7 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 	type imageIn struct {
 		ID string `json:"id,omitempty" jsonschema:"The id from image:<id>. Without it, the tool says how to add a picture"`
 	}
-	about := "Look at a picture that a document shows as ![what it shows](image:<id>). Open one only when its description is not enough."
+	about := aboutImage
 	if canWrite {
 		about += " Call it without an id to learn how to add a picture for reference, such as a design."
 	}
@@ -93,11 +111,8 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 				}
 				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: sv.howToAdd()}}}, nil, nil
 			}
-			b, err := s.ImageData(ctx, in.ID)
-			if err != nil {
-				return nil, nil, err
-			}
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: b, MIMEType: "image/jpeg"}}}, nil, nil
+			r, err := picture(ctx, s, in.ID)
+			return r, nil, err
 		})
 
 	if canWrite {
