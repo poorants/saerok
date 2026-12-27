@@ -1,16 +1,25 @@
 name: ci
+# No macOS here: GitHub often has no Mac free for 15 minutes, gives the job up
+# and calls the run failed. scripts/check.sh runs the same checks on a Mac.
+# A branch is checked once it has a pull request.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
+    paths-ignore: [README.md, CLAUDE.md, SECURITY.md, "docs/**"]
   pull_request:
+    paths-ignore: [README.md, CLAUDE.md, SECURITY.md, "docs/**"]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +42,7 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - run: go test -race ./...
   # The downloads and the installers name the same files in separate places.
-  # Build the first and install them with the second, on every system.
+  # Build the first and install them with the second, on Linux and Windows.
   dist:
     runs-on: ubuntu-latest
     steps:
@@ -52,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       SAEROK_VERSION: v0.0.0-ci
@@ -64,18 +73,9 @@ jobs:
         with:
           name: dist
           path: dist
-      - name: macOS and Linux
+      - name: Linux
         if: runner.os != 'Windows'
-        run: |
-          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
-          sleep 2
-          sh install.sh
-          "$SAEROK_INSTALL_DIR/saerok" version | grep -x "saerok v0.0.0-ci"
-          sh install.sh | grep "already installed"
-          rm "$SAEROK_INSTALL_DIR/saerok"
-          sed 's/^./x/' dist/SHA256SUMS > sums && mv sums dist/SHA256SUMS
-          if sh install.sh; then echo "a wrong checksum was accepted"; exit 1; fi
-          test ! -e "$SAEROK_INSTALL_DIR/saerok"
+        run: sh scripts/install_test.sh "$SAEROK_VERSION"
       - name: Windows PowerShell 5.1
         if: runner.os == 'Windows'
         shell: powershell
@@ -97,11 +97,7 @@ jobs:
           Stop-Process $busy, $web
   homebrew:
     needs: dist
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-15, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -126,14 +122,14 @@ jobs:
           brew install --force-bottle poorants/tap/saerok
           brew test poorants/tap/saerok
           "$(brew --prefix)/bin/saerok" version | grep -x "saerok v0.0.0-ci"
-  # The plugin brings its own program. Its hooks must reach it on every system,
+  # The plugin brings its own program. Its hooks must reach it on both,
   # and must never break a session.
   plugin:
     needs: dist
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
