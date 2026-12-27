@@ -6,7 +6,7 @@
 <section>
   {{if $d.Trouble}}<p class="note" role="status">{{$d.Trouble}}</p>
   {{else}}<p><b>On.</b> {{$d.Count}} documents can be read, by the people below only.</p>{{end}}
-  <p>In Claude, open Customize, Connectors, Add custom connector, and enter this address. Your browser then comes back here to ask you.</p>
+  <p>In <a href="https://claude.ai/customize/connectors" rel="noreferrer">Claude</a>, choose Add custom connector and enter this address. If it asks how to sign in, take OAuth and Claude's OAuth client (CIMD). Your browser then comes back here to ask you.</p>
   <div class="command"><code>{{$d.Saved.URL}}</code><button type="button" class="plain" data-copy="{{$d.Saved.URL}}">Copy</button></div>
   <form method="post" action="/outside"><button name="turn" value="off" class="plain">Turn off</button></form>
 </section>

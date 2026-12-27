@@ -67,8 +67,8 @@ A document is shown as it is written. The name in a `[[link]]` to a hidden docum
 
 ## 3. Add it in Claude
 
-1. On a device in your Tailscale network, open claude.ai, then **Customize → Connectors → Add custom connector**.
-2. Enter `https://kb.example.com/mcp`, and connect.
+1. On a device in your Tailscale network, open [Claude's connectors](https://claude.ai/customize/connectors), then **+ Add → Add custom connector**.
+2. Enter your address with `/mcp` at the end, such as `https://home.tail1234.ts.net/mcp`. If Claude asks how to sign in, take **OAuth** and **Claude's OAuth client (CIMD)**.
 3. Your browser comes to a page of your own Saerok: **Allow Claude to read your documents?** Press **Allow**.
 
 That page opens only for devices in your tailnet, and only an admin can say yes. Your Tailscale account is the sign-in, so its second factor counts here too. Say yes only if you added the connector yourself a moment ago.
