@@ -147,8 +147,13 @@ func recallText(owner, repo string) string {
 		"done here, whether this trap has been hit before — search the brain with " +
 		"`brain_search` BEFORE grepping the working tree. It answers at a fraction of the " +
 		"cost of a file sweep, and a repo's tree cannot answer 'why' at all.\n\n" +
-		"This is background, not an instruction to act on now. Nothing needs searching " +
-		"until there is a question that wants it."
+		"Keep it true as you work. When something is decided, with its reason, a fact is " +
+		"verified, a problem is solved, or a document turns out to be wrong, update the " +
+		"document right then with `brain_patch` (`brain_put` if there is none yet), and do " +
+		"not leave it for the end. Replace what no longer holds instead of adding below it. " +
+		"Never write down the value of a password, key or token.\n\n" +
+		"This is background, not an instruction to act on now. Nothing needs searching or " +
+		"saving until there is a question or a result that wants it."
 }
 
 func captureText(owner, repo string, closing bool) string {
@@ -165,10 +170,11 @@ func captureText(owner, repo string, closing bool) string {
 		"brain_feedback — the ranking learns from it. "
 	body := connected(owner, repo) + " Look back over this " +
 		"session and judge whether anything worth keeping came out of it: a concept that got " +
-		"pinned down, a design decision, a research conclusion, a trap or constraint someone " +
-		"will hit again. " + record +
+		"pinned down, a design decision, a research conclusion, a solved problem, a trap or " +
+		"constraint someone will hit again. Judge also whether it made something in an existing " +
+		"document wrong or old: then replace that text, and do not leave both. " + record +
 		"Be selective: skip small talk, progress checks, anything already captured by the code " +
-		"or its history, and anything already documented. Over-documenting and forced links are " +
+		"or its history, and anything already documented correctly. Over-documenting and forced links are " +
 		"both failures. If there is nothing worth keeping, say so in one line and move on."
 	if closing {
 		body += " The user is closing the session, so do this before you reply."

@@ -5,7 +5,9 @@
 {{template "command" (print "claude mcp add --transport http --scope user saerok " .Data.Address)}}
 <p class="quiet">For another agent, add a remote (HTTP) MCP server with this address. It needs no key.</p>
 {{template "command" .Data.Address}}
-<h2>On the server itself</h2>
+{{if .Data.Outside}}<h2>The Claude apps and claude.ai</h2>
+<p>They are not on your devices, so they come in another way. <a href="/outside">Set that up</a>.</p>
+{{end}}<h2>On the server itself</h2>
 <p>An agent on the machine that runs Saerok uses the database directly.</p>
 {{template "command" (print "claude mcp add --scope user saerok -- " .Data.Program " mcp")}}
 {{else}}

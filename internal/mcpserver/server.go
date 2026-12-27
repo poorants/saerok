@@ -15,13 +15,13 @@ const instructions = `saerok is this person's long-term knowledge base, shared b
 
 Search it BEFORE investigating anything that may have been worked out already: decisions, conventions, traps, runbooks, past investigations. Ask with the whole question. brain_search starts with a few short snippets; if the answer is not there, ask the SAME question with the tier the result names before rephrasing.
 
-Save what the next session would otherwise have to find out again: the conclusion and its reason, not a log of the work. Search first and extend the document that is already there. Never store the value of a password, key or token.
+Update it in the same turn, without being asked, when something is decided, a fact is verified, a problem is solved, or a document turns out to be wrong or old. Save what the next session would otherwise have to find out again: the conclusion and its reason, not a log of the work. Search first and change the document that is already there, with brain_patch: replace what no longer holds, and do not leave the old text beside the new. The replaced version stays in its history. Never store the value of a password, key or token.
 
 Addresses are <owner>/<repo>/<area>/<name>.md. Take owner and repo from the working repository's git origin. area is projects (has an end), areas (ongoing), resources (reference) or archives (finished). Knowledge that belongs to no single repository goes to <owner>/shared/. <owner>/<repo>/README.md is a repository's hub document. Connect documents with [[name]] links.
 
 When a document answered, say so with brain_feedback and the question: the next similar question then finds it first.
 
-Nothing is deleted: a finished document is moved to archives, and every replaced version stays in its history.`
+Nothing is deleted: a finished document is moved to archives.`
 
 // Server makes the tools for each caller of one store.
 type Server struct {
@@ -37,6 +37,26 @@ func New(s *store.Store, version, addFile string) *Server {
 	return &Server{store: s, version: version, addFile: addFile}
 }
 
+const (
+	aboutSearch = "Search the knowledge base. Returns passages with their heading path; open a document with brain_get for its full text."
+	aboutImage  = "Look at a picture that a document shows as ![what it shows](image:<id>). Open one only when its description is not enough."
+)
+
+type searchIn struct {
+	Query     string   `json:"query" jsonschema:"The whole question, as a sentence"`
+	Tier      int      `json:"tier,omitempty" jsonschema:"1 (default): up to 4 documents as short snippets. 2: up to 6 full passages. 3: up to 12 documents, archives included"`
+	Repo      string   `json:"repo,omitempty" jsonschema:"The repository you are working in; its documents rank a little higher"`
+	OnlyRepos []string `json:"onlyRepos,omitempty" jsonschema:"Search these repositories only"`
+}
+
+func (in searchIn) query() store.Query {
+	return store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos}
+}
+
+func picture(b []byte) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: b, MIMEType: "image/jpeg"}}}
+}
+
 // For builds the tools for one caller. author signs every change; a reader gets
 // only the tools that change nothing.
 func (sv *Server) For(author string, canWrite bool) *mcp.Server {
@@ -45,15 +65,9 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 	closed := false
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}
 
-	type searchIn struct {
-		Query     string   `json:"query" jsonschema:"The whole question, as a sentence"`
-		Tier      int      `json:"tier,omitempty" jsonschema:"1 (default): up to 4 documents as short snippets. 2: up to 6 full passages. 3: up to 12 documents, archives included"`
-		Repo      string   `json:"repo,omitempty" jsonschema:"The repository you are working in; its documents rank a little higher"`
-		OnlyRepos []string `json:"onlyRepos,omitempty" jsonschema:"Search these repositories only"`
-	}
-	add(srv, "brain_search", "Search the knowledge base. Returns passages with their heading path; open a document with brain_get for its full text.", read,
+	add(srv, "brain_search", aboutSearch, read,
 		func(ctx context.Context, in searchIn) (any, error) {
-			res, err := s.Search(ctx, store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos})
+			res, err := s.Search(ctx, in.query())
 			if canWrite {
 				sv.recent.remember(author, in.Query, res.Hits)
 			}
@@ -81,7 +95,7 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 	type imageIn struct {
 		ID string `json:"id,omitempty" jsonschema:"The id from image:<id>. Without it, the tool says how to add a picture"`
 	}
-	about := "Look at a picture that a document shows as ![what it shows](image:<id>). Open one only when its description is not enough."
+	about := aboutImage
 	if canWrite {
 		about += " Call it without an id to learn how to add a picture for reference, such as a design."
 	}
@@ -97,7 +111,7 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: b, MIMEType: "image/jpeg"}}}, nil, nil
+			return picture(b), nil, nil
 		})
 
 	if canWrite {

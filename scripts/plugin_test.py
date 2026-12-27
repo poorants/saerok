@@ -29,7 +29,7 @@ address = "http://127.0.0.1:%d" % web.server_port
 
 
 def point(to):
-    launcher.write_text(text.replace(real, to), encoding="utf-8", newline="\n")
+    launcher.write_bytes(text.replace(real, to).encode())  # no line endings of Windows
     launcher.chmod(0o755)
 
 
@@ -45,6 +45,8 @@ def fire(event, **more):
     fill = lambda s: s.replace("${CLAUDE_PLUGIN_ROOT}", str(root).replace("\\", "/"))
     env = {k: v for k, v in os.environ.items() if not k.startswith("SAEROK_")}
     env["CLAUDE_PLUGIN_DATA"] = str(data)
+    # The launcher falls back to a saerok on PATH, which a developer has.
+    env["PATH"] = os.pathsep.join(d for d in env["PATH"].split(os.pathsep) if not shutil.which("saerok", path=d))
     given = {"hook_event_name": event, "cwd": str(project), "session_id": "ci-" + work.name, **more}
     run = subprocess.run([fill(hook["command"])] + [fill(a) for a in hook["args"]], input=json.dumps(given).encode(),
                          capture_output=True, env=env, cwd=project, timeout=120)

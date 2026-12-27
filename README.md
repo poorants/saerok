@@ -90,6 +90,8 @@ Say these to your agent in a git repository that has a remote:
 
 [The step-by-step guide](docs/tailscale.md) for a server covers connecting devices, letting people in, keeping it running, and backup.
 
+claude.ai and the Claude apps cannot reach either of them. If you want them to search and read your documents, or a part, a server can open [a separate, read-only door](docs/connector.md) for them. It is off until you turn it on, and Claude gets in only after you say yes on a page in your own network.
+
 ## Where a document lives
 
 ```text
@@ -110,6 +112,7 @@ The first two parts are the owner and name of the repository. The agent takes th
 | `saerok ui` | Open the web page for this computer |
 | `saerok serve` | Share the database and the web page with your devices over Tailscale, until you stop it |
 | `saerok service install` | Keep `saerok serve` running in the background, also after a restart. `status`, `stop`, `start`, `restart`, `auto-update` and `uninstall` go with it |
+| `saerok connector [on \| off]` | Let the Claude apps search and read the documents you choose, or all, through your server. [Needs a public name](docs/connector.md) |
 | `saerok update` | Go to the newest release. A server that runs here comes along, and if the new one does not work, everything goes back to how it was. `--check` only looks |
 | `saerok search "<question>"` | Search from the terminal |
 | `saerok image <file>` | Keep a small copy of a picture and print the line that shows it in a document. Agents use this, or the server's address, by themselves |
@@ -148,8 +151,8 @@ After that the reminders use no network. They read the address of the git remote
 Saerok has no account, no telemetry, and no server of ours. Nothing reaches the author.
 
 - **What is kept:** the documents your agent or you save, with their pictures and history, who changed them and why, and which document answered which question. They are in one database file on your computer, or on the server you run yourself. A server also keeps the name and Tailscale account of each person and device that uses it, and when a device was first and last seen. The plugin does not record your conversations.
-- **Who sees it:** what your agent reads from Saerok becomes part of its conversation, so it goes to the provider of the model you use, like any file the agent opens. With `saerok serve`, the people you let in see it too.
-- **What goes over the network:** the download from GitHub. A server also asks GitHub once a day which release is the newest, and tells its admins on the web page. It sends nothing about you or itself, but GitHub sees the address it asks from, as with any visit. `SAEROK_UPDATE_CHECK_DISABLE=1` in its environment turns that off. With `saerok serve` there is also the traffic between your own devices over Tailscale.
+- **Who sees it:** what your agent reads from Saerok becomes part of its conversation, so it goes to the provider of the model you use, like any file the agent opens. With `saerok serve`, the people you let in see it too. With the connector, which is off until you turn it on, Claude can read the documents you share over the internet, for whoever you allow.
+- **What goes over the network:** the download from GitHub. A server also asks GitHub once a day which release is the newest, and tells its admins on the web page. It sends nothing about you or itself, but GitHub sees the address it asks from, as with any visit. `SAEROK_UPDATE_CHECK_DISABLE=1` in its environment turns that off. With `saerok serve` there is also the traffic between your own devices over Tailscale. With the connector there are also the requests from Claude's servers, and its page asks your public name whether it is there.
 - **How long:** until you erase it. Moving a document to the archive keeps it. An admin can erase one for good on the web page; backups and exports you made earlier still have it. Deleting the database file (`saerok path` shows it) removes everything.
 
 ## When something does not work

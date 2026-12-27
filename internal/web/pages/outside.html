@@ -1,0 +1,39 @@
+{{define "body"}}{{$d := .Data}}{{$c := $d.Set}}
+<h1>Claude apps</h1>
+<p class="lead">Lets claude.ai and the Claude apps on your phone and computer search and read these documents over the internet. They can never write.</p>
+{{if $d.Problem}}<p class="note" role="alert">{{$d.Problem}}</p>{{end}}
+{{if $d.Saved.On}}
+<section>
+  {{if $d.Trouble}}<p class="note" role="status">{{$d.Trouble}}</p>
+  {{else}}<p><b>On.</b> {{$d.Count}} documents can be read, by the people below only.</p>{{end}}
+  <p>In <a href="https://claude.ai/customize/connectors" rel="noreferrer">Claude</a>, choose Add custom connector and enter this address. If it asks how to sign in, take OAuth and Claude's OAuth client (CIMD). Your browser then comes back here to ask you.</p>
+  <div class="command"><code>{{$d.Saved.URL}}</code><button type="button" class="plain" data-copy="{{$d.Saved.URL}}">Copy</button></div>
+  <form method="post" action="/outside"><button name="turn" value="off" class="plain">Turn off</button></form>
+</section>
+{{else}}<p><b>Off.</b> Nothing can be reached from outside your Tailscale network.</p>{{end}}
+<section>
+  <h2>Settings</h2>
+  <form method="post" action="/outside" class="stack">
+    <label>Public address<input name="url" value="{{$c.URL}}" placeholder="kb.example.com" required autocomplete="off" spellcheck="false"></label>
+    <p class="quiet">A name of yours that leads to <code>http://127.0.0.1:{{$d.Port}}</code> on this server, through Tailscale Funnel, your web server or another tunnel. <a href="https://github.com/poorants/saerok/blob/main/docs/connector.md" rel="noreferrer">How to do that</a></p>
+    <fieldset><legend>What Claude may read</legend>
+      <label class="pick"><input type="radio" name="what" value="all"{{if or $c.All (not $c.Share)}} checked{{end}}> Every document</label>
+      <label class="pick"><input type="radio" name="what" value="some"{{if and $c.Share (not $c.All)}} checked{{end}}> Only these</label>
+      <label>One owner, repository, folder or document in each line<textarea name="share" rows="3" placeholder="acme/webapp" spellcheck="false">{{$d.Share}}</textarea></label>
+      <label>Never these<textarea name="hide" rows="2" placeholder="acme/hr" spellcheck="false">{{$d.Hide}}</textarea></label>
+    </fieldset>
+    <label>Most that may be read in an hour, in KB<input name="limit" type="number" min="1" value="{{$c.Limit}}" required></label>
+    <div><button name="turn" value="on">{{if $d.Saved.On}}Save{{else}}Turn on{{end}}</button></div>
+  </form>
+  <p class="quiet">What looks like a password or key is hidden from Claude. Do not rely on it: keep them out of the documents.</p>
+</section>
+{{if $d.People}}<section>
+  <h2>Connected</h2>
+  <ul class="rows">{{range $d.People}}<li><div><b>{{.Who}}</b><small>Allowed {{template "time" .Created}} · token renewed {{template "time" .Used}}</small></div>
+    <form method="post" action="/outside/end"><input type="hidden" name="id" value="{{.ID}}"><button class="plain">Disconnect</button></form></li>{{end}}</ul>
+</section>{{end}}
+{{if $d.Uses}}<section>
+  <h2>Read lately</h2>
+  <ul class="rows">{{range $d.Uses}}<li><div><b>{{.What}}</b><small>{{.Tool}} · {{.Who}}</small></div><small>{{template "time" .At}}</small></li>{{end}}</ul>
+</section>{{end}}
+{{end}}

@@ -53,8 +53,8 @@ func TestHook(t *testing.T) {
 		}
 	}
 
-	speaks("start", ask("SessionStart", nil), `"hookEventName":"SessionStart"`, "BEFORE grepping", "Acme/widgets/", "not an instruction to act on now")
-	speaks("goodbye", ask("UserPromptSubmit", prompt("오늘 고생했어, 이만 마무리하자")), `"hookEventName":"UserPromptSubmit"`, "wrap-up detected", "brain_feedback")
+	speaks("start", ask("SessionStart", nil), `"hookEventName":"SessionStart"`, "BEFORE grepping", "update the document right then", "Acme/widgets/", "not an instruction to act on now")
+	speaks("goodbye", ask("UserPromptSubmit", prompt("오늘 고생했어, 이만 마무리하자")), `"hookEventName":"UserPromptSubmit"`, "wrap-up detected", "brain_feedback", "wrong or old")
 	speaks("goodbye in English", ask("UserPromptSubmit", prompt("OK, Wrap Up")), "wrap-up detected")
 	silent("an ordinary message", ask("UserPromptSubmit", prompt("이 파일 읽고 버그 찾아줘")))
 

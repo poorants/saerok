@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/poorants/saerok/internal/connector"
 	"github.com/poorants/saerok/internal/store"
 )
 
@@ -49,6 +50,12 @@ type Config struct {
 	Refusals func() []Refusal
 	// Update is a newer release and the command that brings it, if there is one.
 	Update func() (version, command string)
+	// Outside is the connector for the Claude apps, Home where this page is,
+	// and Runs whether the connector's process is there.
+	Outside *connector.State
+	Home    string
+	Runs    func(context.Context) bool
+	Alert   func(text string)
 }
 
 type site struct {
@@ -98,6 +105,13 @@ func New(c Config) http.Handler {
 		post(store.Admin, "/people", s.setMember)
 		post(store.Admin, "/people/remove", s.removeMember)
 		post(store.Admin, "/people/owners", s.setOwners)
+	}
+	if c.Outside != nil {
+		mux.Handle("GET /outside", s.serve(store.Admin, s.outside))
+		post(store.Admin, "/outside", s.setOutside)
+		post(store.Admin, "/outside/end", s.endOutside)
+		mux.Handle("GET /outside/allow", s.serve(store.Admin, s.askOutside))
+		post(store.Admin, "/outside/allow", s.allowOutside)
 	}
 	mux.Handle("GET /assets/", http.FileServerFS(files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -521,7 +535,7 @@ func (s *site) check(w http.ResponseWriter, r *http.Request, u User) error {
 }
 
 func (s *site) connect(w http.ResponseWriter, r *http.Request, u User) error {
-	return s.show(w, r, u, 200, "connect.html", "Connect", map[string]any{"Address": s.Address, "Program": s.Program})
+	return s.show(w, r, u, 200, "connect.html", "Connect", map[string]any{"Address": s.Address, "Program": s.Program, "Outside": s.Outside != nil && Allows(u.Role, store.Admin)})
 }
 
 func (s *site) people(w http.ResponseWriter, r *http.Request, u User) error {
@@ -549,12 +563,20 @@ func (s *site) setMember(w http.ResponseWriter, r *http.Request, u User) error {
 	if err := s.Store.SetMember(r.Context(), r.FormValue("id"), r.FormValue("role"), u.Name); err != nil {
 		return s.showPeople(w, r, u, http.StatusBadRequest, err.Error())
 	}
+	if r.FormValue("role") != store.Admin {
+		if err := s.endFor(r); err != nil {
+			return err
+		}
+	}
 	http.Redirect(w, r, "/people", http.StatusSeeOther)
 	return nil
 }
 
 func (s *site) removeMember(w http.ResponseWriter, r *http.Request, _ User) error {
 	if err := s.Store.RemoveMember(r.Context(), r.FormValue("id")); err != nil {
+		return err
+	}
+	if err := s.endFor(r); err != nil {
 		return err
 	}
 	http.Redirect(w, r, "/people", http.StatusSeeOther)
