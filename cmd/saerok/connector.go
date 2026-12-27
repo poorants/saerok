@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,14 +26,15 @@ import (
 	"github.com/poorants/saerok/internal/store"
 )
 
-const connectorUsage = `usage: saerok connector --share PATH [--hide PATH] --allow WHO <who signs people in> [options]
+const connectorUsage = `usage: saerok connector (--share PATH | --all) [--hide PATH] --allow WHO <who signs people in> [options]
 
 Lets a hosted app, such as a connector in claude.ai, search and read a part of
 the documents. It answers on this device only: a tunnel or proxy of yours makes
 it public. See docs/connector.md.
 
   --share PATH   what may be read: owner, owner/repo, owner/repo/area, … (repeat for more)
-  --hide PATH    what may not, although it is under a shared path (repeat for more)
+  --all          every document may be read, in place of --share
+  --hide PATH    what may not, although it would be shared (repeat for more)
   --list         print the documents this lets out, and stop
   --allow WHO    the email address, or the subject, of who may come in (repeat for more)
 
@@ -44,6 +46,9 @@ Who signs people in, one of:
 
   --from WHERE   where requests may come from: claude (default), any, or an address
                  range such as 192.0.2.0/24 (repeat for more)
+  --limit KB     how much may be read in an hour (400); in a day, four times that
+  --alert PROGRAM  run this, with a line of text on its input, when someone comes in after
+                 a quiet time, is refused after signing in, or reaches the limit
   --port N       port on 127.0.0.1 (7237)
   --db FILE      the database to use, before SAEROK_DB
 `
@@ -71,6 +76,7 @@ type lock struct {
 	url      string         // the public address, when it does not
 	issuer   string
 	verifier *oidc.IDTokenVerifier
+	watch    *watch
 }
 
 func connector(ctx context.Context, args []string, file string) error {
@@ -82,6 +88,9 @@ func connector(ctx context.Context, args []string, file string) error {
 	fl.Var((*many)(&c.Hide), "hide", "")
 	fl.Var(&allow, "allow", "")
 	fl.Var(&from, "from", "")
+	fl.BoolVar(&c.All, "all", false, "")
+	limit := fl.Int("limit", 400, "")
+	alert := fl.String("alert", "", "")
 	only := fl.Bool("list", false, "")
 	access := fl.String("cf-team", "", "")
 	aud := fl.String("aud", "", "")
@@ -98,8 +107,19 @@ func connector(ctx context.Context, args []string, file string) error {
 	if fl.NArg() > 0 {
 		return fmt.Errorf("unexpected %q; see saerok connector --help", fl.Arg(0))
 	}
-	if len(c.Share) == 0 {
-		return errors.New("say what may be read, with --share; see saerok connector --help")
+	if len(c.Share) == 0 && !c.All {
+		return errors.New("say what may be read, with --share or --all; see saerok connector --help")
+	}
+	if *limit < 1 {
+		return errors.New("--limit is how many KB may be read in an hour")
+	}
+	w := &watch{hourly: *limit << 10, now: time.Now}
+	if *alert != "" {
+		program, err := exec.LookPath(*alert)
+		if err != nil {
+			return fmt.Errorf("--alert: %w", err)
+		}
+		w.tell = func(text string) { handTo(program, text) }
 	}
 	s, err := store.OpenShared(ctx, file, c)
 	if err != nil {
@@ -119,6 +139,7 @@ func connector(ctx context.Context, args []string, file string) error {
 	if err != nil {
 		return err
 	}
+	k.watch = w
 	// Never on another address: what makes it public is chosen elsewhere, and
 	// the address a request came from is that program's word.
 	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
@@ -126,7 +147,7 @@ func connector(ctx context.Context, args []string, file string) error {
 		return err
 	}
 	fmt.Printf("Letting out %d documents, to read only, at http://%s/mcp\n", n, l.Addr())
-	return listen(ctx, l, nil, alive(k.guard(outside(s))))
+	return listen(ctx, l, nil, alive(k.guard(outside(s, w))))
 }
 
 func newLock(ctx context.Context, allow, from []string, access, aud, issuer, public string) (*lock, error) {
@@ -257,6 +278,7 @@ func (k *lock) guard(next http.Handler) http.Handler {
 		i := slices.IndexFunc(names, func(n string) bool { return slices.Contains(k.allow, strings.ToLower(n)) })
 		if i < 0 {
 			log.Printf("refused %q: not one of --allow", names)
+			k.watch.alert("stranger", fmt.Sprintf("refused %q: signed in, but not one of --allow", names))
 			http.Error(w, "you are signed in, but not allowed here", http.StatusForbidden)
 			return
 		}
@@ -268,6 +290,7 @@ func (k *lock) guard(next http.Handler) http.Handler {
 			names, _, err := k.who(r.Context(), r.Header.Get("Cf-Access-Jwt-Assertion"))
 			if err != nil {
 				log.Print("refused, no valid Cloudflare Access assertion: ", err)
+				k.watch.alert("unsigned", "refused a request that did not come through Cloudflare Access")
 				http.Error(w, "this did not come through Cloudflare Access", http.StatusForbidden)
 				return
 			}
@@ -319,10 +342,13 @@ func (k *lock) source(r *http.Request) (string, bool) {
 }
 
 // outside offers the tools to who the guard let through.
-func outside(s *store.Store) http.Handler {
+func outside(s *store.Store, watch *watch) http.Handler {
 	return http.MaxBytesHandler(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		who, _ := r.Context().Value(visitorKey{}).(string)
-		return mcpserver.Outside(s, version, func(tool, what string) { log.Printf("%s %s %q", who, tool, what) })
+		return mcpserver.Outside(s, version, func(tool, what string, bytes int) error {
+			log.Printf("%s %s %q %d bytes", who, tool, what, bytes)
+			return watch.use(who, bytes)
+		})
 		// Behind a tunnel the public name in a request to this device is right,
 		// and no request gets here without a token.
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true}), 1<<20)

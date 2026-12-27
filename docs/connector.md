@@ -1,6 +1,6 @@
 # Saerok as a connector in claude.ai
 
-claude.ai and the Claude apps call a connector from Anthropic's servers, so they cannot reach a server on your private network. `saerok connector` is a second, small door for them. It lets them search and read the documents you choose, and nothing else.
+claude.ai and the Claude apps call a connector from Anthropic's servers, so they cannot reach a server on your private network. `saerok connector` is a second, small door for them. It lets them search and read the documents you choose, or all of them, and nothing else.
 
 It is off unless you run it. Your documents are then one sign-in away from the internet, so read [what could go wrong](#what-could-go-wrong) first.
 
@@ -12,10 +12,13 @@ your devices ─────────────── Tailscale ───�
 
 What it does by itself:
 
-- **Only what you name goes out.** Without `--share` it does not start. Other documents are not found, not opened, and not named as links. Earlier versions, people, devices and accounts never go out.
+- **Only what you name goes out.** Without `--share` or `--all` it does not start. Other documents are not found, not opened, and not named as links. Earlier versions, people, devices and accounts never go out.
 - **Reading only.** It has three tools: search, open a document, look at a picture. It opens the database read-only, and has no web page.
 - **It does not sign anyone in.** A service made for that does, as the [MCP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) provides. Saerok checks on every request that the token was signed by that service, for this server, is still valid, and belongs to someone you named with `--allow`.
 - **Only Claude's servers get an answer**, by [the addresses Anthropic publishes](https://platform.claude.com/docs/en/api/ip-addresses). Others use those addresses too, so this comes on top of the sign-in, not in place of it.
+- **It hides what looks like a password, key or token**, in searches and documents alike. It knows the usual forms, and a value after a name such as `password:`. It cannot know one that looks like an ordinary word, or one in a picture, so still keep secrets out of Saerok.
+- **It gives out only so much**: 400 KB in an hour and four times that in a day, for everyone together. `--limit` changes the first. Someone who gets in cannot copy everything at once.
+- **It tells you who comes in**, if you give it a program for that with [`--alert`](#5-be-told).
 - **It listens on `127.0.0.1` only.** What makes it public is a tunnel that you start, and stop.
 
 ## 1. Choose what goes out
@@ -25,6 +28,8 @@ What it does by itself:
 ```bash
 saerok connector --share acme/webapp --share acme/shared/resources --hide acme/shared/resources/hiring --list
 ```
+
+`--all`, in place of `--share`, lets every document out. `--hide` still works with it.
 
 Read the list. A new document in a shared place goes out without asking, so share narrow places. If you move a hidden document to a shared place, it goes out too.
 
@@ -40,6 +45,8 @@ You need a domain on Cloudflare. In the Cloudflare dashboard:
 2. **An Access application.** Under **Zero Trust → Access controls → Applications**, add a self-hosted application for the same hostname, with one policy: allow your email address. Do this before you start Saerok's side.
 3. **Managed OAuth.** In the application's **Advanced settings**, turn on [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/), and add `https://claude.ai/api/mcp/auth_callback` to the allowed redirect URIs. Without that entry, Claude cannot register.
 4. Copy the application's **AUD tag**.
+
+Ask for a second factor. With Google as the sign-in, that is the second factor of the Google account. Cloudflare can also [ask for one itself](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/mfa-requirements/). Saerok cannot see whether one was used. Leave only the sign-in method you use turned on.
 
 Then, on the device with the database:
 
@@ -90,6 +97,17 @@ WantedBy=saerok.service
 
 `PartOf` stops it while `saerok update` changes the database. It has to run as the account that owns the database. It writes one line for each use, with who, which tool, and what was asked, and one for each refusal.
 
+## 5. Be told
+
+`--alert PROGRAM` runs a program of yours with one line of text on its input, to pass on to a chat or your mail:
+
+```bash
+#!/bin/sh
+exec curl -fsS --max-time 20 --data-binary @- https://ntfy.sh/your-own-topic
+```
+
+It is told when someone comes in for the first time or after 12 quiet hours, when someone who signed in is not one of `--allow`, when a request got past the sign-in without a valid token, and when the reading limit is reached. The same news comes at most once an hour. What was read is in the log, not in the message.
+
 ## Turning it off
 
 Each of these is enough:
@@ -104,10 +122,10 @@ Removing the connector in Claude only makes Claude forget it.
 
 | If | Then |
 |---|---|
-| Someone gets into your sign-in account | They can read every shared document, if they also use Claude. They cannot change or erase anything, or read the others. Protect that account with a passkey |
+| Someone gets into your sign-in account | They can read what is shared, as fast as `--limit` allows, if they also use Claude. `--alert` tells you. They cannot change or erase anything, or read the others. Protect that account with a passkey |
 | Someone gets into your Claude account | The same, for as long as the connector is there |
 | A web page or mail that Claude reads tells it to look something up in Saerok and pass it on | Claude may do it. Do not use the connector in the same conversation as sources you do not trust, and share nothing that must not leave |
 | `saerok connector` itself has a flaw | It can reach the whole database file, though only to read it |
-| A password is in a shared document | It is out. Do not keep any in Saerok |
+| A password is in a shared document | It is hidden if it looks like one, and out if not. Do not keep any in Saerok |
 
 What was read cannot be called back, and Claude's conversations keep what they looked up.

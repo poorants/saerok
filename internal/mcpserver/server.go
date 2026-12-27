@@ -53,12 +53,8 @@ func (in searchIn) query() store.Query {
 	return store.Query{Text: in.Query, Tier: in.Tier, Repo: in.Repo, OnlyRepos: in.OnlyRepos}
 }
 
-func picture(ctx context.Context, s *store.Store, id string) (*mcp.CallToolResult, error) {
-	b, err := s.ImageData(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: b, MIMEType: "image/jpeg"}}}, nil
+func picture(b []byte) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: b, MIMEType: "image/jpeg"}}}
 }
 
 // For builds the tools for one caller. author signs every change; a reader gets
@@ -111,8 +107,11 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 				}
 				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: sv.howToAdd()}}}, nil, nil
 			}
-			r, err := picture(ctx, s, in.ID)
-			return r, nil, err
+			b, err := s.ImageData(ctx, in.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			return picture(b), nil, nil
 		})
 
 	if canWrite {

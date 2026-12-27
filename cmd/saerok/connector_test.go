@@ -139,7 +139,7 @@ func TestConnectorBehindAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(k.guard(outside(sharedFile(t))))
+	srv := httptest.NewServer(k.guard(outside(sharedFile(t), &watch{hourly: 1 << 20, now: time.Now})))
 	defer srv.Close()
 	ask := func(from, token, body string) (int, string) {
 		code, text, _ := send(t, srv.URL, "POST", "/mcp", body, map[string]string{"Cf-Connecting-Ip": from, "Cf-Access-Jwt-Assertion": token})
@@ -198,7 +198,7 @@ func TestConnectorWithAnOAuthServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(k.guard(outside(sharedFile(t))))
+	srv := httptest.NewServer(k.guard(outside(sharedFile(t), &watch{hourly: 1 << 20, now: time.Now})))
 	defer srv.Close()
 	from := map[string]string{"X-Forwarded-For": "203.0.113.9, " + claude}
 

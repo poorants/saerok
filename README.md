@@ -112,7 +112,7 @@ The first two parts are the owner and name of the repository. The agent takes th
 | `saerok ui` | Open the web page for this computer |
 | `saerok serve` | Share the database and the web page with your devices over Tailscale, until you stop it |
 | `saerok service install` | Keep `saerok serve` running in the background, also after a restart. `status`, `stop`, `start`, `restart`, `auto-update` and `uninstall` go with it |
-| `saerok connector` | Let a claude.ai connector search and read the documents you choose. [Needs a tunnel and a sign-in service](docs/connector.md) |
+| `saerok connector` | Let a claude.ai connector search and read the documents you choose, or all. [Needs a tunnel and a sign-in service](docs/connector.md) |
 | `saerok update` | Go to the newest release. A server that runs here comes along, and if the new one does not work, everything goes back to how it was. `--check` only looks |
 | `saerok search "<question>"` | Search from the terminal |
 | `saerok image <file>` | Keep a small copy of a picture and print the line that shows it in a document. Agents use this, or the server's address, by themselves |

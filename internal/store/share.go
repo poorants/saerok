@@ -15,8 +15,11 @@ import (
 
 // Scope is the part of the documents that may leave. An entry is a path or the
 // beginning of one, in whole names: owner, owner/repo, owner/repo/area, and so
-// on down to one document. Hide wins over Share.
-type Scope struct{ Share, Hide []string }
+// on down to one document. All shares every document. Hide wins over both.
+type Scope struct {
+	All         bool
+	Share, Hide []string
+}
 
 // where is the scope as an SQL condition on docs.path.
 func (c Scope) where() (string, error) {
@@ -32,10 +35,15 @@ func (c Scope) where() (string, error) {
 		}
 		return "(" + strings.Join(parts, " OR ") + ")", nil
 	}
-	if len(c.Share) == 0 {
+	out, err := "1", error(nil)
+	switch {
+	case c.All && len(c.Share) > 0:
+		return "", errors.New("share everything, or name what to share, not both")
+	case len(c.Share) > 0:
+		out, err = any(c.Share)
+	case !c.All:
 		return "", errors.New("nothing is shared")
 	}
-	out, err := any(c.Share)
 	if err != nil || len(c.Hide) == 0 {
 		return out, err
 	}
@@ -73,7 +81,8 @@ func (c scoped) Connect(ctx context.Context) (driver.Conn, error) {
 }
 
 // OpenShared opens an existing database to read only what is in the scope, as
-// it is at each moment. Earlier versions, people and devices are never in it.
+// it is at each moment. Earlier versions, people and devices are never in it,
+// and what looks like a secret is hidden before anything can read or cut it.
 func OpenShared(ctx context.Context, file string, c Scope) (*Store, error) {
 	where, err := c.where()
 	if err != nil {
@@ -90,12 +99,12 @@ func OpenShared(ctx context.Context, file string, c Scope) (*Store, error) {
 		return "CREATE TEMP VIEW " + table + " AS SELECT * FROM main." + table + " WHERE 0"
 	}
 	db := sql.OpenDB(scoped{base, []string{
-		"CREATE TEMP VIEW docs AS SELECT * FROM main.docs WHERE " + where,
+		"CREATE TEMP VIEW docs AS SELECT id, path, owner, repo, area, saerok_mask(title) AS title, saerok_mask(body) AS body, sha256, created_at, updated_at, author, saerok_mask(note) AS note FROM main.docs WHERE " + where,
 		"CREATE TEMP VIEW aliases AS SELECT * FROM main.aliases WHERE doc_id IN (SELECT id FROM temp.docs)",
-		"CREATE TEMP VIEW chunks AS SELECT * FROM main.chunks WHERE doc_id IN (SELECT id FROM temp.docs)",
+		"CREATE TEMP VIEW chunks AS SELECT id, doc_id, ord, saerok_mask(heading_path) AS heading_path, saerok_mask(body) AS body FROM main.chunks WHERE doc_id IN (SELECT id FROM temp.docs)",
 		"CREATE TEMP VIEW links AS SELECT * FROM main.links WHERE src IN (SELECT id FROM temp.docs)",
 		"CREATE TEMP VIEW votes AS SELECT * FROM main.votes WHERE doc_id IN (SELECT id FROM temp.docs)",
-		"CREATE TEMP VIEW images AS SELECT * FROM main.images i WHERE EXISTS (SELECT 1 FROM temp.docs WHERE instr(body, '](image:' || i.id || ')') > 0)",
+		"CREATE TEMP VIEW images AS SELECT * FROM main.images i WHERE EXISTS (SELECT 1 FROM main.docs WHERE (" + where + ") AND instr(body, '](image:' || i.id || ')') > 0)",
 		none("revisions"), none("members"), none("devices"), none("owners"),
 		"PRAGMA query_only = 1",
 	}})
