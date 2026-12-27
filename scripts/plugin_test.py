@@ -29,7 +29,7 @@ address = "http://127.0.0.1:%d" % web.server_port
 
 
 def point(to):
-    launcher.write_text(text.replace(real, to), encoding="utf-8", newline="\n")
+    launcher.write_bytes(text.replace(real, to).encode())  # no line endings of Windows
     launcher.chmod(0o755)
 
 
