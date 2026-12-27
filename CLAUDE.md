@@ -1,6 +1,7 @@
 # CLAUDE.md
 
 - Build and test: `CGO_ENABLED=0 go build ./cmd/saerok`, `go vet ./...`, `go test ./...`. The program must stay one static binary, so no cgo.
+- CI has no macOS: GitHub's Macs are often not free within 15 minutes, which fails the run and mails the owner. `sh scripts/check.sh` runs the same checks on this computer. Run it before a push, and on a Mac before a release.
 - `internal/text` holds everything that decides ranking terms and knows nothing about storage. A second database backend must reuse it.
 - `docs`, `revisions`, `aliases`, `members`, `votes`, `owners` and `images` hold what exists nowhere else: never drop or rewrite them in a migration. The rest of the database is derived.
 - The store has one connection. Read all rows (`collect`) before the next query, or it deadlocks.
