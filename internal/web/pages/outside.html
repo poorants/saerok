@@ -15,7 +15,7 @@
   <h2>Settings</h2>
   <form method="post" action="/outside" class="stack">
     <label>Public address<input name="url" value="{{$c.URL}}" placeholder="kb.example.com" required autocomplete="off" spellcheck="false"></label>
-    <p class="quiet">A name of yours that leads to <code>http://127.0.0.1:{{$d.Port}}</code> on this server, through your web server, Tailscale Funnel or another tunnel. <a href="https://github.com/poorants/saerok/blob/main/docs/connector.md" rel="noreferrer">How to do that</a></p>
+    <p class="quiet">A name of yours that leads to <code>http://127.0.0.1:{{$d.Port}}</code> on this server, through Tailscale Funnel, your web server or another tunnel. <a href="https://github.com/poorants/saerok/blob/main/docs/connector.md" rel="noreferrer">How to do that</a></p>
     <fieldset><legend>What Claude may read</legend>
       <label class="pick"><input type="radio" name="what" value="all"{{if or $c.All (not $c.Share)}} checked{{end}}> Every document</label>
       <label class="pick"><input type="radio" name="what" value="some"{{if and $c.Share (not $c.All)}} checked{{end}}> Only these</label>

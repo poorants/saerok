@@ -21,7 +21,23 @@ You need `saerok serve` [running over Tailscale](tailscale.md), and a public nam
 
 The connector listens on `127.0.0.1:7237` only. What makes it public is something you start, and can stop. Claude connects to port 443 only.
 
-**With a web server that you already run.** Point a name such as `kb.example.com` to the device, and pass it on. With [Caddy](https://caddyserver.com), which also gets the certificate:
+**With Tailscale Funnel**, which needs no domain, no open port and no other service. The name is the one the device has in your tailnet, such as `home.tail1234.ts.net`. On the server:
+
+```bash
+tailscale serve status             # is port 443 free?
+tailscale funnel --bg 7237
+```
+
+- The first time, Tailscale gives you a link to allow Funnel in your tailnet. That adds this to your policy file. It lets your devices use Funnel, and opens nothing by itself:
+
+  ```json
+  "nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]
+  ```
+- If something else is on port 443, move it to another port first, such as `tailscale serve --bg --https=8445 http://127.0.0.1:8081`. The command above would take its place, and Funnel opens the whole port.
+- Only the connector becomes public. `saerok serve` stays on its own port, in your tailnet only.
+- [Tailscale limits how much goes through](https://tailscale.com/docs/features/tailscale-funnel), which is enough for this.
+
+**With a web server and a domain that you already have.** Point a name such as `kb.example.com` to the device, and pass it on. With [Caddy](https://caddyserver.com), which also gets the certificate:
 
 ```text
 kb.example.com {
@@ -29,17 +45,9 @@ kb.example.com {
 }
 ```
 
-**With Tailscale Funnel**, if you have no domain or no open port. The name is the one the device has in your tailnet, such as `home.tail1234.ts.net`. Port 443 of that name must be free.
-
-```bash
-tailscale funnel --bg 7237
-```
-
-Tailscale asks you to allow Funnel the first time. [It limits how much goes through](https://tailscale.com/docs/features/tailscale-funnel), which is enough for this.
-
 **With another tunnel**, let it pass requests on to `http://127.0.0.1:7237`.
 
-Whichever you take, it has to add the caller's address as the last entry of `X-Forwarded-For`. Caddy and Funnel do. If something else stands before it, such as a content network, the address is wrong and every request is refused.
+Whichever you take, it has to add the caller's address as the last entry of `X-Forwarded-For`. Funnel and Caddy do. If something else stands before it, such as a content network, the address is wrong and every request is refused.
 
 ## 2. Turn it on
 
@@ -85,7 +93,7 @@ It is told when someone allows Claude, when someone reads for the first time or 
 - **Turn off** on the page, or `saerok connector off`. Nothing can be read from that moment. Turned on again, the same people are connected again.
 - **Disconnect** on the page ends one connection, and `saerok connector end` ends all. Claude then has to ask again.
 - Someone who is no longer an admin is disconnected at once.
-- To close the door for good, also take the name out of your web server, or run `tailscale funnel reset`.
+- To close the door for good, also take the name out of your web server, or run `tailscale funnel --https=443 off`.
 
 Removing the connector in Claude only makes Claude forget it.
 
