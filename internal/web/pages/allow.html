@@ -1,0 +1,11 @@
+{{define "body"}}{{$d := .Data}}
+<h1>Allow Claude to read your documents?</h1>
+<p class="lead">Claude (claude.ai) asks to search and read {{$d.Count}} documents here, as {{.User.Name}}. It cannot change any.</p>
+<p class="note"><b>Say yes only if you just added this connector in Claude yourself.</b> If a link or a message brought you here, someone else may be trying to connect their account.</p>
+<form method="post" action="/outside/allow" class="answer">
+  <input type="hidden" name="request" value="{{$d.Request}}">
+  <button name="answer" value="allow">Allow</button>
+  <button name="answer" value="deny" class="plain">Do not allow</button>
+</form>
+<p class="quiet">You can take it back at any time on the <a href="/outside">Claude apps</a> page.</p>
+{{end}}

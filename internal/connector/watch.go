@@ -1,10 +1,11 @@
-package main
+package connector
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -16,12 +17,12 @@ const (
 	alertEvery = time.Hour      // the same news is not told more often
 )
 
-var errLimit = errors.New("too much was read in a short time, so reading is paused; the owner can raise --limit. Tell the person, and do not try again now")
+var errLimit = errors.New("too much was read in a short time, so reading is paused; the owner can raise the limit. Tell the person, and do not try again now")
 
-// watch keeps an eye on what goes out: it stops someone who copies the whole
+// Watch keeps an eye on what goes out: it stops someone who copies the whole
 // base through a stolen sign-in, and tells the owner who comes in. It covers
 // everyone together, and starts over with the process.
-type watch struct {
+type Watch struct {
 	hourly int // bytes
 	tell   func(text string)
 	now    func() time.Time
@@ -38,7 +39,7 @@ type given struct {
 }
 
 // use counts what is about to be handed over, or refuses it.
-func (w *watch) use(who string, bytes int) error {
+func (w *Watch) use(who string, bytes int) error {
 	w.mu.Lock()
 	now := w.now()
 	last, known := w.last[who]
@@ -61,18 +62,18 @@ func (w *watch) use(who string, bytes int) error {
 	}
 	w.mu.Unlock()
 	if !known || now.Sub(last) >= afterQuiet {
-		w.alert("in "+who, who+" came in and is reading")
+		w.Alert("in "+who, who+" came in and is reading")
 	}
 	if over {
-		log.Printf("refused %s: --limit is reached", who)
-		w.alert("limit", who+" reached the reading limit; reading is paused")
+		log.Printf("connector: refused %s: the limit is reached", who)
+		w.Alert("limit", who+" reached the reading limit; reading is paused")
 		return errLimit
 	}
 	return nil
 }
 
-// alert tells the owner, unless the same was told a short while ago.
-func (w *watch) alert(kind, text string) {
+// Alert tells the owner, unless the same was told a short while ago.
+func (w *Watch) Alert(kind, text string) {
 	if w == nil || w.tell == nil {
 		return
 	}
@@ -91,6 +92,20 @@ func (w *watch) alert(kind, text string) {
 	w.tell("Saerok connector: " + text)
 }
 
+// NewWatch reads the limit from the settings and the program for alerts from
+// SAEROK_ALERT. That one is not on the web page, because it is run.
+func NewWatch(limitKB int) (*Watch, error) {
+	w := &Watch{hourly: limitKB << 10, now: time.Now}
+	if name := os.Getenv("SAEROK_ALERT"); name != "" {
+		program, err := exec.LookPath(name)
+		if err != nil {
+			return nil, fmt.Errorf("SAEROK_ALERT: %w", err)
+		}
+		w.tell = func(text string) { handTo(program, text) }
+	}
+	return w, nil
+}
+
 // handTo hands the text to a program of the owner's, and does not wait for it.
 func handTo(program, text string) {
 	go func() {
@@ -99,7 +114,7 @@ func handTo(program, text string) {
 		c := exec.CommandContext(ctx, program)
 		c.Stdin = strings.NewReader(text + "\n")
 		if out, err := c.CombinedOutput(); err != nil {
-			log.Print(fmt.Errorf("--alert: %w: %.200s", err, out))
+			log.Printf("SAEROK_ALERT: %v: %.200s", err, out)
 		}
 	}()
 }

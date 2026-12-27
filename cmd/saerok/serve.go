@@ -18,6 +18,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/poorants/saerok/internal/connector"
 	"github.com/poorants/saerok/internal/mcpserver"
 	"github.com/poorants/saerok/internal/store"
 	"github.com/poorants/saerok/internal/tailnet"
@@ -61,9 +62,39 @@ func serve(ctx context.Context, s *store.Store, db string, port int, owner strin
 	}
 	address := fmt.Sprintf("%s://%s:%d", scheme, node.Name, port)
 	fmt.Printf("Saerok is running for %s.\n\n%s", owner, addresses(address))
+	out, err := connector.Open(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	c, _, err := out.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if c.Home != address { // the connector sends browsers here
+		if c.Home = address; out.Save(ctx, c) != nil {
+			log.Print("connector: its settings do not fit any more; see ", address, "/outside")
+		}
+	}
+	members, err := s.Members(ctx)
+	if err != nil {
+		return err
+	}
+	admins := []string{owner} // the owner may be another one than last time
+	for _, m := range members {
+		if m.Role == store.Admin {
+			admins = append(admins, m.ID)
+		}
+	}
+	if err := out.KeepOnly(ctx, admins); err != nil {
+		return err
+	}
+	kept := make(chan struct{})
+	go func() { keepConnector(ctx, out, db); close(kept) }()
+	defer func() { <-kept }()
 	n := &notice{db: db}
 	go n.watch(ctx)
-	return listen(ctx, l, secure, alive(node.Guard(shared(s, owner, address, n))))
+	return listen(ctx, l, secure, alive(node.Guard(shared(s, out, owner, address, n))))
 }
 
 func addresses(address string) string {
@@ -132,15 +163,20 @@ func userOf(r *http.Request) web.User {
 
 // shared answers a device of the tailnet, once it is clear whose it is: the
 // owner, or someone the owner let in.
-func shared(s *store.Store, owner, address string, n *notice) func(http.ResponseWriter, *http.Request, tailnet.Caller) {
+func shared(s *store.Store, out *connector.State, owner, address string, n *notice) func(http.ResponseWriter, *http.Request, tailnet.Caller) {
 	door := &door{refused: map[string]web.Refusal{}, seen: map[string]time.Time{}}
 	tools := mcpserver.New(s, version, `curl -sS --fail-with-body --data-binary "@FILE" -H "Content-Type: application/octet-stream" `+address+"/image")
+	tell, err := connector.NewWatch(1)
+	if err != nil {
+		log.Print(err) // the connector says so too, on its page
+		tell = nil
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", http.MaxBytesHandler(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		u := userOf(r)
 		return tools.For(u.Name, web.Allows(u.Role, store.Editor))
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}), 16<<20))
-	mux.Handle("/", web.New(web.Config{Store: s, Version: version, Program: program(), User: userOf, Address: address + "/mcp", Owner: owner, Refusals: door.refusals, Update: n.text}))
+	mux.Handle("/", web.New(web.Config{Store: s, Version: version, Program: program(), User: userOf, Address: address + "/mcp", Owner: owner, Refusals: door.refusals, Update: n.text, Outside: out, Home: address, Runs: connectorRuns, Alert: func(text string) { tell.Alert(text, text) }}))
 	return func(w http.ResponseWriter, r *http.Request, c tailnet.Caller) {
 		u, err := roleOf(r.Context(), s, owner, c)
 		if err != nil {

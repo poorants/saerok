@@ -1,4 +1,4 @@
-package main
+package connector
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 func TestWatch(t *testing.T) {
 	at := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
 	var told []string
-	w := &watch{hourly: 100, now: func() time.Time { return at }, tell: func(s string) { told = append(told, s) }}
+	w := &Watch{hourly: 100, now: func() time.Time { return at }, tell: func(s string) { told = append(told, s) }}
 	want := func(step string, err error, over bool, news ...string) {
 		t.Helper()
 		if errors.Is(err, errLimit) != over || !slices.Equal(told, news) {
@@ -35,7 +35,7 @@ func TestWatch(t *testing.T) {
 	at = at.Add(24 * time.Hour)
 	want("the next day", w.use("me", 1), false, in)
 	for range 3 {
-		w.alert("stranger", "x")
+		w.Alert("stranger", "x")
 	}
 	want("told once", nil, false, "Saerok connector: x")
 }

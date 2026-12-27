@@ -194,3 +194,12 @@ dialog p { margin: 0 0 18px; font-size: 15px; color: var(--quiet); }
   * { transition: none !important; }
   @view-transition { navigation: none; }
 }
+
+.stack { display: grid; gap: 16px; max-width: 620px; }
+.stack .quiet { margin: -8px 0 0; }
+.stack fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; }
+.stack legend { font-size: 13px; color: var(--quiet); margin-bottom: 8px; padding: 0; }
+.stack textarea { display: block; margin-top: 5px; height: auto; padding: 10px 12px; font-size: 14px; }
+.stack .pick { display: flex; align-items: center; gap: 9px; font-size: 15px; color: var(--text); }
+.stack .pick input { width: auto; height: auto; margin: 0; }
+.answer { display: flex; gap: 10px; margin: 22px 0; }

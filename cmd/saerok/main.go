@@ -34,7 +34,7 @@ const usage = `saerok keeps what your coding agents learn, and brings it back.
   saerok ui                           open the web page for this computer
   saerok serve                        share it with your devices over Tailscale
   saerok service install              keep "saerok serve" running, also after a restart
-  saerok connector                    let a claude.ai connector read a part of it (off unless you run this)
+  saerok connector [on | off]         let the Claude apps read it over the internet (off until you turn it on)
   saerok update                       go to the newest release, and take the server along
   saerok search [--tier N] <question> search from the terminal
   saerok import [--into owner/repo] <folder>
@@ -104,7 +104,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return connector(ctx, args[1:], file)
+		return connectorCommand(ctx, args[1:], file)
 	case "update":
 		return update(ctx, args[1:])
 	case "mcp", "ui", "serve", "search", "image", "import", "export", "backup", "restore", "owners", "path":
