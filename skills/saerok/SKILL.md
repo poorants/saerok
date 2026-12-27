@@ -38,6 +38,8 @@ When a document answered, call `brain_feedback` with its path and the question. 
 
 ## Save
 
+Do it in the turn where something is decided, verified or solved, not at the end of the session. What no longer holds is replaced, not left beside the new text: the old version stays in the history.
+
 1. Search for the topic first. Extending the document that is there beats a second one.
 2. Write plain Markdown from a `#` title, in the words someone would ask with, the conclusion first in each section, identifiers exactly as they are. No front matter. Never the value of a password, key or token: name where it is kept.
 3. A new document: `brain_put`. Part of an existing one: `brain_get`, then `brain_patch` with the smallest `section` or `anchor`, `expect` copied from what you read, and `baseSha256`. If it is refused, the document changed: read it again.
