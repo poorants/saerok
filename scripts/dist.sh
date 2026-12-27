@@ -21,4 +21,5 @@ for p in linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64; do
   rm "dist/$exe"
 done
 rm dist/LICENSE dist/THIRD_PARTY_NOTICES.txt
+command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; } # older macOS
 cd dist && sha256sum ./* | sed 's|\./||' > SHA256SUMS && cat SHA256SUMS
