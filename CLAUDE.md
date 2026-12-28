@@ -20,4 +20,5 @@
 - After a release, sign it: `scripts/sign.sh v1.2.3`, on the machine that has the key. It rebuilds the programs and compares them first. `saerok update` takes no release without that signature. The key is not on GitHub and must not be put there. Without it, people have to run the installer once more to get a program with a new public key.
 - `saerok update` runs in the old version. It asks the new one for `version` and `owners --db`, and reads what `service install` or a person wrote: keep those working.
 - After a release, copy `saerok.rb` from it to `poorants/homebrew-tap`.
+- For the MCP Registry, `scripts/mcpb.sh v1.2.3` makes the bundle and the `server.json` from a signed release and prints how to publish them. The name `io.github.poorants/saerok` stays: a new name is a new entry.
 - `internal/store/testdata/corpus` is test data about Saerok's predecessor, engram. It does not describe this program.
