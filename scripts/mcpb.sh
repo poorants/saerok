@@ -26,11 +26,11 @@ repo = "https://github.com/poorants/saerok"
 about = "One shared memory for all your coding agents, sessions and devices: a self-hosted knowledge base."
 guide = repo + "/blob/main/docs/tailscale.md"
 # Claude's app puts much space between the items of a list, so there is none.
-long = f"""What one session learns, every other one finds. Use it in one of two ways, set by the address of the server:
+long = f"""What one session learns, every other one finds. Use it in one of two ways, set in the box **Your Saerok server** (later under Configure):
 
-**With your server.** Every session on all your devices shares one database, on the device you choose. Needs [Tailscale]({guide}) on each device, which is also the sign-in. Best for more than one device, or for working with others. Enter the address of the server.
+**With your server.** Every session on all your devices shares one database, on the device you choose. Needs [Tailscale]({guide}) on each device, which is also the sign-in. Best for more than one device, or for working with others. Enter the address of your server.
 
-**On this computer only.** The sessions on this computer share one database here. Needs nothing else. Best for a single computer, or to try it first. Leave the address empty.
+**On this computer only.** The sessions on this computer share one database here. Needs nothing else. Best for a single computer, or to try it first. Enter the word `local`.
 
 You can [move to a server later]({guide}#from-one-computer-to-a-server) and take your documents along."""
 assert len(about) <= 100, "the registry takes 100 characters"
@@ -83,9 +83,10 @@ manifest = {
         "server": {
             "type": "string",
             "title": "Your Saerok server",
-            "description": "Its address, such as http://home.tail1234.ts.net:7236/mcp, to share the documents with your other sessions and devices. Needs Tailscale on this device and on the server: " + guide + ". Leave it empty to keep the documents on this computer only, and on the server itself.",
-            "required": False,
-            "default": "",
+            "description": "Enter its address, such as http://home.tail1234.ts.net:7236/mcp, to share one database between all your devices (needs Tailscale: " + guide + "). Or enter the word local to keep the documents on this computer only. On the server itself, enter local too.",
+            # Without a value the app does not start the extension, so the choice
+            # is made on purpose. A default would hide it.
+            "required": True,
         },
     },
     "tools_generated": True,

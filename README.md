@@ -58,7 +58,7 @@ claude plugin install saerok --marketplace poorants/saerok
 
 Restart Claude Code. Any other agent that can start a local MCP server works the same way: the command is `saerok mcp`. With a server, it is `saerok mcp --server <address>`, or the agent connects to the address itself.
 
-**Claude's desktop app**: download the `.mcpb` file from [the newest release](https://github.com/poorants/saerok/releases/latest), and open **Settings → Desktop app → Extensions → Manage → Advanced settings → Install Extension…** in the app. Its settings (**Configure**) take the address of your server. Leave that empty to keep the documents on this computer.
+**Claude's desktop app**: download the `.mcpb` file from [the newest release](https://github.com/poorants/saerok/releases/latest), and open **Settings → Desktop app → Extensions → Manage → Advanced settings → Install Extension…** in the app. Under **Your Saerok server**, enter the address of your server, or the word `local` to keep the documents on this computer. You can change it later under **Configure**.
 
 ## Try it
 

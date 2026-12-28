@@ -20,6 +20,8 @@ func TestServerAddress(t *testing.T) {
 		"":                              "",
 		"  ":                            "",
 		"${user_config.server}":         "",
+		" Local ":                       "",
+		"local.tail1234.ts.net":         "http://local.tail1234.ts.net:7236/mcp",
 		"home.tail1234.ts.net":          "http://home.tail1234.ts.net:7236/mcp",
 		" home:8000/ ":                  "http://home:8000/mcp",
 		"http://home:7236/mcp":          "http://home:7236/mcp",

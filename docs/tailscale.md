@@ -54,7 +54,7 @@ An agent on this device uses the database directly, not the network address:
 claude mcp add --scope user saerok -- "$(command -v saerok)" mcp
 ```
 
-Both can run at the same time. The extension of Claude's desktop app does the same when its address is empty: on this device, leave it empty.
+Both can run at the same time. The extension of Claude's desktop app does the same with the word `local` in place of an address: on this device, enter that.
 
 ## 5. Check it
 
