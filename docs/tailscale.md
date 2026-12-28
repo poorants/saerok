@@ -40,7 +40,7 @@ On each one, run the command that was printed. The Connect page has it too. It l
 claude mcp add --transport http --scope user saerok http://home.tail1234.ts.net:7236/mcp
 ```
 
-In Claude's desktop app, enter the same address in the settings of the Saerok extension, under **Your Saerok server**. An agent that can only start a program takes `saerok mcp --server <address>`.
+In Claude's desktop app, install [the **Saerok** extension](../README.md#start) and enter the same address. An agent that can only start a program takes `saerok mcp --server <address>`.
 
 If that device already had a local Saerok, [move its documents](#from-one-computer-to-a-server) first.
 
@@ -54,7 +54,7 @@ An agent on this device uses the database directly, not the network address:
 claude mcp add --scope user saerok -- "$(command -v saerok)" mcp
 ```
 
-Both can run at the same time. The extension of Claude's desktop app does the same with the word `local` in place of an address: on this device, enter that.
+Both can run at the same time. In Claude's desktop app on this device, install **Saerok Local**, which uses the same database.
 
 ## 5. Check it
 
@@ -64,11 +64,11 @@ On one device, ask the agent: *"Save to saerok that our test server restarts eve
 
 If the computer you began on becomes the server, there is nothing to move: `saerok service install` shares the documents that are there.
 
-If another device is the server, take the documents over once. The extension of Claude's desktop app keeps them where the `saerok` program does, so [install that](../README.md#start) first if you only had the extension.
+If another device is the server, take the documents over once. **Saerok Local** keeps them where the `saerok` program does, so [install that](../README.md#start) first if you only had the extension.
 
 1. On the old computer, run `saerok export notes`.
 2. Copy the `notes` folder to the server, and run `saerok import notes` there. A document that is on both sides gets the text of the imported one, and the text before stays in its history.
-3. Connect the old computer to the server: `claude mcp remove --scope user saerok` and then the command of [step 3](#3-connect-your-other-devices), or enter the address in the extension.
+3. Connect the old computer to the server: `claude mcp remove --scope user saerok` and then the command of [step 3](#3-connect-your-other-devices), or install **Saerok** in place of **Saerok Local**.
 
 The documents of the old computer stay in its own database, untouched. Earlier versions do not come along; to take those too, copy a `saerok backup` to a server that is still empty and run `saerok restore` on it.
 

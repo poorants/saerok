@@ -17,11 +17,6 @@ import (
 
 func TestServerAddress(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                              "",
-		"  ":                            "",
-		"${user_config.server}":         "",
-		" Local ":                       "",
-		"local.tail1234.ts.net":         "http://local.tail1234.ts.net:7236/mcp",
 		"home.tail1234.ts.net":          "http://home.tail1234.ts.net:7236/mcp",
 		" home:8000/ ":                  "http://home:8000/mcp",
 		"http://home:7236/mcp":          "http://home:7236/mcp",
@@ -31,7 +26,7 @@ func TestServerAddress(t *testing.T) {
 			t.Errorf("%q: %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"ftp://home", "http://", "my server"} {
+	for _, in := range []string{"", " ", "${user_config.server}", "ftp://home", "http://", "my server"} {
 		if got, err := serverAddress(in); err == nil {
 			t.Errorf("%q was taken as %q", in, got)
 		}

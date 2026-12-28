@@ -125,11 +125,15 @@ func run(ctx context.Context, args []string) error {
 		}
 	}
 	if args[0] == "mcp" {
-		address, err := serverAddress(*server)
-		if err != nil {
-			return err
-		}
-		if address != "" {
+		// An app whose setting is empty must not keep the documents here
+		// without a word, so an empty --server is an error.
+		given := *server != ""
+		fl.Visit(func(f *flag.Flag) { given = given || f.Name == "server" })
+		if given {
+			address, err := serverAddress(*server)
+			if err != nil {
+				return err
+			}
 			return remote(ctx, address, os.Stdin, os.Stdout)
 		}
 	}

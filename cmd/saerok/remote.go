@@ -18,14 +18,11 @@ import (
 )
 
 // serverAddress completes what a person entered: the name of the device is
-// enough. Empty or "local" means there is no server, and this computer keeps the
-// documents. The bundle for Claude's app asks for one of the two, so that nobody
-// shares nothing without knowing it.
+// enough.
 func serverAddress(s string) (string, error) {
 	s = strings.TrimSpace(s)
-	// An app that knows no value for a setting may pass its placeholder on.
-	if s == "" || strings.EqualFold(s, "local") || strings.HasPrefix(s, "${") {
-		return "", nil
+	if s == "" {
+		return "", errors.New("--server needs the address of your Saerok server; without --server the documents are kept on this computer")
 	}
 	if !strings.Contains(s, "://") {
 		s = "http://" + s
