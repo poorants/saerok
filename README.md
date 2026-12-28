@@ -2,7 +2,7 @@
 
 <p align="center"><b>Your coding agent worked it out once. Saerok brings it back.</b></p>
 
-<p align="center">A knowledge base for coding agents, with a web page for you. One program, one SQLite file, no account.</p>
+<p align="center">A knowledge base and long-term memory for coding agents, with a web page for you. One program, one SQLite file, no account.</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/page-dark.png">
@@ -77,6 +77,7 @@ Say these to your agent in a git repository that has a remote:
 - **A web page to look after it.** Read, edit, compare versions, and find broken links.
 - **Pictures for reference.** Say *"keep this design in saerok"*: a document can show a screen or a design, found by the words that describe it. Saerok keeps a small copy, just large enough for an agent to rebuild the screen from. The original stays with you.
 - **One memory for all your devices**, if you use [Tailscale](https://tailscale.com). No password, no open port.
+- **In the Claude apps too**, if you want. claude.ai and the Claude apps on your phone can search the documents you choose through [a connector](docs/connector.md), and change them if you say so. Tailscale Funnel gives it the public address it needs, without a domain. It is off until you turn it on.
 - **Yours to take away.** `saerok export` writes everything out as plain Markdown, and `saerok backup` copies the whole database, history included.
 
 ## Two ways to run it

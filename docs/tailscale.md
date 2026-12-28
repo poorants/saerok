@@ -116,7 +116,7 @@ To let someone in, open the web page from another of your devices, go to **Peopl
 | Role | Can |
 |---|---|
 | Viewer | Search and read |
-| Editor | Also write, edit and archive |
+| Editor | Also write, edit, move and delete. A deleted document can be restored for 90 days |
 | Admin | Also erase documents for good, and manage people |
 
 Under **Whose repositories** on the same page you can name the GitHub accounts and organizations whose documents this server takes. An agent working in any other repository, such as an employer's, is then refused when it tries to save.
