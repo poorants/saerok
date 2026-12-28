@@ -99,6 +99,10 @@ func New(c Config) http.Handler {
 	post(store.Editor, "/preview", s.preview)
 	post(store.Editor, "/move", s.move)
 	post(store.Editor, "/restore", s.restore)
+	post(store.Editor, "/delete", s.delete)
+	get("/trash", s.trash)
+	post(store.Editor, "/trash/restore", s.undelete)
+	post(store.Admin, "/trash/erase", s.eraseTrash)
 	post(store.Admin, "/erase", s.erase)
 	if c.Address != "" {
 		mux.Handle("GET /people", s.serve(store.Admin, s.people))
@@ -508,12 +512,58 @@ func (s *site) erase(w http.ResponseWriter, r *http.Request, _ User) error {
 	if err := s.Store.Erase(r.Context(), p); err != nil {
 		return err
 	}
+	return s.toRepo(w, r, p)
+}
+
+// toRepo goes to the list a document was in, or home if that is empty now.
+func (s *site) toRepo(w http.ResponseWriter, r *http.Request, p string) error {
 	seg := strings.SplitN(p, "/", 3)
 	if list, err := s.Store.List(r.Context(), seg[0], seg[1]); err != nil || len(list) == 0 {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return err
 	}
 	http.Redirect(w, r, "/in/"+escapePath(seg[0]+"/"+seg[1]), http.StatusSeeOther)
+	return nil
+}
+
+func (s *site) delete(w http.ResponseWriter, r *http.Request, u User) error {
+	res, err := s.Store.Delete(r.Context(), r.FormValue("path"), u.Name, "deleted on the web page")
+	if err != nil {
+		return err
+	}
+	return s.toRepo(w, r, res.Path)
+}
+
+func (s *site) trash(w http.ResponseWriter, r *http.Request, u User) error {
+	list, err := s.Store.Trash(r.Context())
+	if err != nil {
+		return err
+	}
+	return s.show(w, r, u, 200, "trash.html", "Trash", map[string]any{"Trash": list, "Days": store.TrashDays})
+}
+
+func (s *site) undelete(w http.ResponseWriter, r *http.Request, _ User) error {
+	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if err != nil {
+		return store.ErrNotFound
+	}
+	p, err := s.Store.Undelete(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	http.Redirect(w, r, docURL(p), http.StatusSeeOther)
+	return nil
+}
+
+func (s *site) eraseTrash(w http.ResponseWriter, r *http.Request, _ User) error {
+	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if err != nil {
+		return store.ErrNotFound
+	}
+	if err := s.Store.EraseTrash(r.Context(), id); err != nil {
+		return err
+	}
+	http.Redirect(w, r, "/trash", http.StatusSeeOther)
 	return nil
 }
 

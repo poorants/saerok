@@ -241,6 +241,13 @@ func eraseImages(ctx context.Context, tx *sql.Tx, id int64) error {
 	for _, b := range mine {
 		for _, i := range text.Images(b) {
 			if !kept[i.ID] {
+				var n int // one in the trash may come back
+				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM trash WHERE instr(doc, '](image:' || ? || ')') > 0", i.ID).Scan(&n); err != nil {
+					return err
+				}
+				if n > 0 {
+					continue
+				}
 				if _, err := tx.ExecContext(ctx, "DELETE FROM images WHERE id = ?", i.ID); err != nil {
 					return err
 				}

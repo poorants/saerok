@@ -1,5 +1,5 @@
 // Package connector lets the Claude apps, which call from Anthropic's servers,
-// search and read the documents. It is an OAuth 2.1 authorization server and
+// search, read and, if the owner wants, change the documents. It is an OAuth 2.1 authorization server and
 // resource server in one, as small as that can be: one client, which is Claude,
 // one redirect address, one kind of grant. Who the person is comes from
 // Tailscale: they say yes on a page that only their tailnet reaches.
@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS uses (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, wh
 `
 
 // State is what the connector remembers. It has its own file, so that the
-// process that faces the internet never writes to the documents.
+// process that faces the internet opens the documents to write only when the
+// owner allowed changes.
 type State struct {
 	db        *sql.DB
 	documents string // the file with the documents
@@ -70,6 +71,7 @@ type Settings struct {
 	All   bool
 	Share []string
 	Hide  []string
+	Write bool   // also change, move and delete what may be read
 	Limit int    // KB in an hour
 	Home  string // where this server is in the tailnet; the server fills it in
 }
@@ -188,6 +190,14 @@ func (c Settings) Origin() string { return strings.TrimSuffix(c.URL, "/mcp") }
 // Documents opens what may be read.
 func (s *State) Documents(ctx context.Context, c Settings) (*store.Store, error) {
 	return store.OpenShared(ctx, s.documents, c.scope())
+}
+
+// Door opens the same documents to be changed, if the owner allowed that.
+func (s *State) Door(ctx context.Context, c Settings, seen *store.Store) (*store.Door, error) {
+	if !c.Write {
+		return nil, nil
+	}
+	return store.OpenDoor(ctx, s.documents, c.scope(), seen)
 }
 
 // Count says how many documents may be read with these settings.
@@ -465,7 +475,7 @@ func (s *State) KeepOnly(ctx context.Context, admins []string) error {
 	return nil
 }
 
-// Use is one thing that was read.
+// Use is one thing that was read or changed.
 type Use struct {
 	At, Who, Tool, What string
 	Bytes               int

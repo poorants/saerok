@@ -57,6 +57,9 @@ func TestTools(t *testing.T) {
 		{"brain_move", "moved", map[string]any{"path": p, "to": "acme/web/archives/pool.md"}, false},
 		{"brain_revisions", `"author": "me"`, map[string]any{"path": p}, false},
 		{"brain_integrity", `"documents": 1`, map[string]any{"limit": 1}, false},
+		{"brain_delete", "a note is required", map[string]any{"path": p, "note": ""}, true},
+		{"brain_delete", "deleted", map[string]any{"path": p, "note": "doubled"}, false},
+		{"brain_get", "no such document", map[string]any{"path": p}, true},
 	}
 	for _, st := range steps {
 		if got, failed := call(st.tool, st.args); failed != st.fails || !strings.Contains(got, st.want) {

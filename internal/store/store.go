@@ -74,7 +74,7 @@ CREATE TABLE devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NU
 
 // migrations bring a database from version i to i+1. Never change one that was
 // released; add another.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
 
 // Store is one open database file. Several processes may share the file.
 type Store struct {
@@ -234,7 +234,7 @@ type BrokenLink struct {
 // WriteResult says what a write did.
 type WriteResult struct {
 	Path        string       `json:"path"`
-	Status      string       `json:"status"` // created | updated | unchanged | moved
+	Status      string       `json:"status"` // created | updated | unchanged | moved | deleted
 	SHA256      string       `json:"sha256,omitempty"`
 	BrokenLinks []BrokenLink `json:"broken_links,omitempty"`
 	Warning     string       `json:"warning,omitempty"`

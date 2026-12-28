@@ -33,7 +33,9 @@ type world struct {
 	told []string
 }
 
-func start(t *testing.T) *world {
+func start(t *testing.T) *world { return startWith(t, false) }
+
+func startWith(t *testing.T, write bool) *world {
 	ctx := context.Background()
 	file := filepath.Join(t.TempDir(), "s.db")
 	docs, err := store.Open(ctx, file)
@@ -57,7 +59,7 @@ func start(t *testing.T) *world {
 	t.Cleanup(func() { s.Close() })
 	w := &world{T: t, s: s, docs: docs, at: time.Now()}
 	s.now = func() time.Time { return w.at }
-	if err := s.Save(ctx, Settings{On: true, URL: "KB.example.com", Share: []string{"acme/web"}, Hide: []string{"acme/web/areas/private.md"}, Limit: 1, Home: "https://home.tail1.ts.net:7236"}); err != nil {
+	if err := s.Save(ctx, Settings{On: true, URL: "KB.example.com", Share: []string{"acme/web"}, Hide: []string{"acme/web/areas/private.md"}, Limit: 1, Write: write, Home: "https://home.tail1.ts.net:7236"}); err != nil {
 		t.Fatal(err)
 	}
 	c := w.settings()
@@ -66,8 +68,15 @@ func start(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { out.Close() })
+	door, err := s.Door(ctx, c, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if door != nil {
+		t.Cleanup(func() { door.Close() })
+	}
 	watch := &Watch{hourly: 1 << 10, now: s.now, tell: func(x string) { w.told = append(w.told, x) }}
-	w.srv = httptest.NewServer(Handler(s, c, out, "test", watch))
+	w.srv = httptest.NewServer(Handler(s, c, out, door, "test", watch))
 	t.Cleanup(w.srv.Close)
 	return w
 }
@@ -219,6 +228,41 @@ func TestConnect(t *testing.T) {
 	}
 	if !strings.Contains(body, "too much was read") || len(w.told) != 2 {
 		t.Error("no limit:", body, w.told)
+	}
+}
+
+func TestWriting(t *testing.T) {
+	w := startWith(t, true)
+	a := w.connect()
+	call := func(name, args string) string {
+		_, body, _ := w.send("POST", "/mcp", claude, a.Access, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":`+args+`}}`)
+		return body
+	}
+	if _, body, _ := w.send("POST", "/mcp", claude, a.Access, list); strings.Count(body, `"inputSchema"`) != 10 {
+		t.Error("tools:", body)
+	}
+	const p = "acme/web/areas/x.md"
+	for _, st := range []struct{ tool, args, want string }{
+		{"brain_put", `{"path":"` + p + `","body":"# X\nTen.","note":"n"}`, "created"},
+		{"brain_put", `{"path":"acme/hr/areas/x.md","body":"# X","note":"n"}`, "not open to you"},
+		{"brain_patch", `{"path":"` + p + `","note":"n","edits":[{"anchor":"Ten","body":"Twenty"}]}`, "updated"},
+		{"brain_patch", `{"path":"acme/web/areas/deploy.md","note":"n","edits":[{"anchor":"Monday","body":"Friday"}]}`, "updated"},
+		{"brain_revisions", `{"path":"` + p + `"}`, "note"},
+		{"brain_feedback", `{"paths":["` + p + `"],"question":"how many"}`, "recorded"},
+		{"brain_integrity", `{}`, "documents"},
+		{"brain_move", `{"path":"` + p + `","to":"acme/web/archives/x.md"}`, "moved"},
+		{"brain_delete", `{"path":"` + p + `","note":"n"}`, "deleted"},
+	} {
+		if b := call(st.tool, st.args); !strings.Contains(b, st.want) || strings.Contains(b, "Tr0ub") {
+			t.Error(st.tool, st.args, b)
+		}
+	}
+	d, err := w.docs.Get(context.Background(), "acme/web/areas/deploy.md")
+	if err != nil || !strings.Contains(d.Body, "Friday. password: Tr0ub4dor") || d.Author != "me@example.com (Claude app)" {
+		t.Errorf("%+v %v", d, err)
+	}
+	if u, err := w.s.Uses(context.Background(), 1); err != nil || u[0].Tool != "brain_delete" || u[0].What != p {
+		t.Error(u, err)
 	}
 }
 

@@ -62,6 +62,7 @@ func (s *site) setOutside(w http.ResponseWriter, r *http.Request, u User) error 
 	} else {
 		c.On, c.Home, c.URL, c.All = true, s.Home, r.FormValue("url"), r.FormValue("what") == "all"
 		c.Share, c.Hide = paths(r.FormValue("share")), paths(r.FormValue("hide"))
+		c.Write = r.FormValue("write") == "yes"
 		if c.All {
 			c.Share = nil
 		}
@@ -144,7 +145,11 @@ func (s *site) allowOutside(w http.ResponseWriter, r *http.Request, u User) erro
 			return err
 		}
 		if s.Alert != nil {
-			s.Alert(u.Name + " allowed Claude to read the documents")
+			what := "read"
+			if c.Write {
+				what = "read and change"
+			}
+			s.Alert(u.Name + " allowed Claude to " + what + " the documents")
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")

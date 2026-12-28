@@ -84,12 +84,7 @@ func (s *Store) Replace(ctx context.Context, p, base, body, author, note string)
 // tool for it; it exists for a person who has to take something out, such as a
 // password that was saved by mistake.
 func (s *Store) Erase(ctx context.Context, p string) error {
-	// Overwrite what is freed, instead of only marking it free.
-	if _, err := s.db.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
-		return err
-	}
-	defer s.db.ExecContext(context.WithoutCancel(ctx), "PRAGMA secure_delete = OFF")
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	return s.forGood(ctx, func(tx *sql.Tx) error {
 		doc, err := find(ctx, tx, p)
 		if err != nil {
 			return err
@@ -97,20 +92,8 @@ func (s *Store) Erase(ctx context.Context, p string) error {
 		if err := eraseImages(ctx, tx, doc.id); err != nil {
 			return err
 		}
-		for _, q := range []string{
-			"DELETE FROM chunk_fts WHERE rowid IN (SELECT id FROM chunks WHERE doc_id = ?)",
-			"DELETE FROM chunks WHERE doc_id = ?",
-			"DELETE FROM doc_fts WHERE rowid = ?",
-			"DELETE FROM links WHERE src = ?",
-			"UPDATE links SET dst = NULL WHERE dst = ?",
-			"DELETE FROM revisions WHERE doc_id = ?",
-			"DELETE FROM aliases WHERE doc_id = ?",
-			"DELETE FROM votes WHERE doc_id = ?",
-			"DELETE FROM docs WHERE id = ?",
-		} {
-			if _, err := tx.ExecContext(ctx, q, doc.id); err != nil {
-				return err
-			}
+		if err := drop(ctx, tx, doc.id); err != nil {
+			return err
 		}
 		// The search index keeps the words of a deleted row until it merges.
 		for _, t := range []string{"chunk_fts", "doc_fts"} {
@@ -118,13 +101,42 @@ func (s *Store) Erase(ctx context.Context, p string) error {
 				return err
 			}
 		}
-		return resolveLinks(ctx, tx)
+		return nil
 	})
-	if err != nil {
+}
+
+// drop removes a document and all that belongs to it. Links that led to it
+// wait for another document.
+func drop(ctx context.Context, tx *sql.Tx, id int64) error {
+	for _, q := range []string{
+		"DELETE FROM chunk_fts WHERE rowid IN (SELECT id FROM chunks WHERE doc_id = ?)",
+		"DELETE FROM chunks WHERE doc_id = ?",
+		"DELETE FROM doc_fts WHERE rowid = ?",
+		"DELETE FROM links WHERE src = ?",
+		"UPDATE links SET dst = NULL WHERE dst = ?",
+		"DELETE FROM revisions WHERE doc_id = ?",
+		"DELETE FROM aliases WHERE doc_id = ?",
+		"DELETE FROM votes WHERE doc_id = ?",
+		"DELETE FROM docs WHERE id = ?",
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return resolveLinks(ctx, tx)
+}
+
+// forGood overwrites what f frees, instead of only marking it free.
+func (s *Store) forGood(ctx context.Context, f func(*sql.Tx) error) error {
+	if _, err := s.db.ExecContext(ctx, "PRAGMA secure_delete = ON"); err != nil {
+		return err
+	}
+	defer s.db.ExecContext(context.WithoutCancel(ctx), "PRAGMA secure_delete = OFF")
+	if err := s.tx(ctx, f); err != nil {
 		return err
 	}
 	// Until a checkpoint the old pages are still in the write-ahead log.
-	_, err = s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	_, err := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
 	return err
 }
 

@@ -21,7 +21,8 @@ import (
 
 const connectorUsage = `usage: saerok connector [status | on | off | end]
 
-Lets the Claude apps search and read the documents over the internet. It is off
+Lets the Claude apps search and read the documents over the internet, and change
+them if you say so. It is off
 until you turn it on, here or on the "Claude apps" page of saerok serve, which
 has to be running. See docs/connector.md.
 
@@ -31,6 +32,7 @@ has to be running. See docs/connector.md.
     --all         every document may be read
     --share PATH  or only what is under owner, owner/repo, owner/repo/area, … (repeat for more)
     --hide PATH   what may not be read all the same (repeat for more)
+    --write yes   Claude may also write, move and delete there; no: only read (no)
     --limit KB    how much may be read in an hour (400); in a day, four times that
   off           turn it off; nobody can read from that moment
   end           end every connection, so that each has to be allowed again
@@ -57,6 +59,7 @@ func connectorCommand(ctx context.Context, args []string, file string) error {
 	fl.StringVar(&file, "db", file, "")
 	address := fl.String("url", "", "")
 	all := fl.Bool("all", false, "")
+	write := fl.String("write", "", "")
 	limit := fl.Int("limit", 0, "")
 	fl.Var(&share, "share", "")
 	fl.Var(&hide, "hide", "")
@@ -93,6 +96,13 @@ func connectorCommand(ctx context.Context, args []string, file string) error {
 			c.All, c.Share, c.Hide = *all, share, hide
 		} else if len(hide) > 0 {
 			c.Hide = hide
+		}
+		switch *write {
+		case "":
+		case "yes", "no":
+			c.Write = *write == "yes"
+		default:
+			return fmt.Errorf("--write is yes or no, not %q", *write)
 		}
 		if *limit != 0 {
 			c.Limit = *limit
@@ -133,7 +143,11 @@ func connectorCommand(ctx context.Context, args []string, file string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("On for %s, %d documents, %d KB in an hour\n", c.URL, n, c.Limit)
+	may := "to read only"
+	if c.Write {
+		may = "to read and change"
+	}
+	fmt.Printf("On for %s, %d documents %s, %d KB in an hour\n", c.URL, n, may, c.Limit)
 	if problem != "" {
 		fmt.Println("It does not run:", problem)
 	} else if err := s.Reach(ctx, c); err != nil {
@@ -146,8 +160,9 @@ func connectorCommand(ctx context.Context, args []string, file string) error {
 	return err
 }
 
-// runConnector is a process of its own. What faces the internet has the
-// documents open to read only, and no part in the main server.
+// runConnector is a process of its own. What faces the internet has no part in
+// the main server, and the documents open to read only, unless the owner lets
+// Claude change them.
 func runConnector(ctx context.Context, s *connector.State, c connector.Settings) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -161,6 +176,13 @@ func runConnector(ctx context.Context, s *connector.State, c connector.Settings)
 			return err
 		}
 		defer d.Close()
+		door, err := s.Door(ctx, c, d)
+		if err != nil {
+			return err
+		}
+		if door != nil {
+			defer door.Close()
+		}
 		w, err := connector.NewWatch(c.Limit)
 		if err != nil {
 			return err
@@ -171,7 +193,7 @@ func runConnector(ctx context.Context, s *connector.State, c connector.Settings)
 			return err
 		}
 		s.Problem(ctx, "")
-		return listen(ctx, l, nil, alive(connector.Handler(s, c, d, version, w)))
+		return listen(ctx, l, nil, alive(connector.Handler(s, c, d, door, version, w)))
 	}()
 	if err != nil {
 		s.Problem(context.WithoutCancel(ctx), err.Error())

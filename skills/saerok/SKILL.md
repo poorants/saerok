@@ -50,9 +50,11 @@ A design or a screen worth going back to: `brain_image` without an id says how t
 
 Keep conclusions, decisions with their reasons, traps, and how things are done. Leave out progress reports, small talk, and what the code or its history already says.
 
-## Move and archive
+## Move, archive, delete
 
-`brain_move`. The old path keeps working. To finish a project, change its area to `archives`. You cannot delete: if the person wants a document gone for good, an admin can erase it on the web page.
+`brain_move`. The old path keeps working. To finish a project, change its area to `archives`. 
+
+`brain_delete` is for a document that should not be there at all: wrong, doubled, or what the person wants gone. It stays in the trash for 90 days, where a person can restore it on the web page. Then fix the links it names. To take something out for good, such as a password, an admin erases it on the web page.
 
 ## Links
 

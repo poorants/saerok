@@ -116,6 +116,16 @@ func TestWriteAndManage(t *testing.T) {
 	}
 	code, body, at = b.post("/move", "path", p, "to", "nowhere")
 	want(code, body, at, 400, "invalid path")
+	code, body, at = b.post("/delete", "path", "acme/web/archives/limits.md")
+	if code != 200 {
+		t.Error("delete:", code, body)
+	}
+	if code, body, _ = b.get("/trash"); code != 200 || !strings.Contains(body, "acme/web/archives/limits.md") {
+		t.Error("trash:", code, body)
+	}
+	if code, body, at = b.post("/trash/restore", "id", "1"); code != 200 || at != "/doc/acme/web/archives/limits.md" {
+		t.Error("restore:", code, at, body)
+	}
 	code, body, at = b.post("/erase", "path", "acme/web/archives/limits.md", "confirm", "wrong")
 	want(code, body, at, 400, "nothing was erased")
 	code, body, at = b.post("/erase", "path", "acme/web/archives/limits.md", "confirm", "limits")
