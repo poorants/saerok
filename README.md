@@ -2,7 +2,7 @@
 
 <p align="center"><b>Your coding agent worked it out once. Saerok brings it back.</b></p>
 
-<p align="center">A knowledge base for coding agents, with a web page for you. One program, one SQLite file, no account.</p>
+<p align="center">One shared knowledge base and long-term memory for all your coding agents.<br>What one session learns, every other session and device finds. Run it as your own server over Tailscale, or on one computer.</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/page-dark.png">
@@ -56,7 +56,16 @@ Then add the plugin. It reminds Claude to search before it investigates, and to 
 claude plugin install saerok --marketplace poorants/saerok
 ```
 
-Restart Claude Code. Any other agent that can start a local MCP server works the same way: the command is `saerok mcp`.
+Restart Claude Code. Any other agent that can start a local MCP server works the same way: the command is `saerok mcp`. With a server, it is `saerok mcp --server <address>`, or the agent connects to the address itself.
+
+**Claude's desktop app**: there are two extensions, one for each of the [two ways to run it](#two-ways-to-run-it). Download one from [the newest release](https://github.com/poorants/saerok/releases/latest):
+
+| | For | It asks for |
+|---|---|---|
+| **Saerok** (`saerok-<version>.mcpb`) | All your devices, with one database on [your server](docs/tailscale.md) | The address of the server |
+| **Saerok Local** (`saerok-local-<version>.mcpb`) | This computer only | Nothing |
+
+In the app, open **Settings → Desktop app → Extensions → Manage → Advanced settings → Install Extension…** and choose the file. After you save the address of your server, switch the extension on.
 
 ## Try it
 
@@ -77,18 +86,21 @@ Say these to your agent in a git repository that has a remote:
 - **A web page to look after it.** Read, edit, compare versions, and find broken links.
 - **Pictures for reference.** Say *"keep this design in saerok"*: a document can show a screen or a design, found by the words that describe it. Saerok keeps a small copy, just large enough for an agent to rebuild the screen from. The original stays with you.
 - **One memory for all your devices**, if you use [Tailscale](https://tailscale.com). No password, no open port.
+- **In the Claude apps too**, if you want. claude.ai and the Claude apps on your phone can search the documents you choose through [a connector](docs/connector.md), and change them if you say so. Tailscale Funnel gives it the public address it needs, without a domain. It is off until you turn it on.
 - **Yours to take away.** `saerok export` writes everything out as plain Markdown, and `saerok backup` copies the whole database, history included.
 
 ## Two ways to run it
 
-| | On one computer | One server for all your devices |
+| | One server for all your devices | On one computer |
 |---|---|---|
-| Start | Your agent starts it | `saerok service install` on the device that stays on |
-| Web page | `saerok ui` | The address it prints |
-| Who gets in | You, on that computer | You, and the people you let in on the People page |
-| Sign-in | None | Tailscale already knows who is calling |
+| Who shares the documents | Every session, on every device, and the people you let in | Every session on this computer |
+| Where they are kept | In one database on the device you choose | In one database on this computer |
+| What it needs | [Tailscale](https://tailscale.com) on each device, and one device that stays on. Tailscale is also the sign-in | Nothing else |
+| Best for | More than one device, or working with others | A single computer, or a first try |
+| Start | `saerok service install` on the device that stays on | Your agent starts it |
+| Web page | The address it prints | `saerok ui` |
 
-[The step-by-step guide](docs/tailscale.md) for a server covers connecting devices, letting people in, keeping it running, and backup.
+You can begin on one computer and [move to a server later](docs/tailscale.md#from-one-computer-to-a-server) with your documents. [The step-by-step guide](docs/tailscale.md) covers setting the server up, connecting devices, letting people in, keeping it running, and backup.
 
 claude.ai and the Claude apps cannot reach either of them. If you want them to search and read your documents, or a part, a server can open [a separate door](docs/connector.md) for them. It can also let them write, if you say so. It is off until you turn it on, and Claude gets in only after you say yes on a page in your own network.
 
@@ -108,7 +120,7 @@ The first two parts are the owner and name of the repository. The agent takes th
 
 | Command | What it does |
 |---|---|
-| `saerok mcp` | The MCP server. Your agent starts it |
+| `saerok mcp` | The MCP server. Your agent starts it. With `--server <address>`, or that address in `SAEROK_SERVER`, it uses the documents of your server instead of the ones here |
 | `saerok ui` | Open the web page for this computer |
 | `saerok serve` | Share the database and the web page with your devices over Tailscale, until you stop it |
 | `saerok service install` | Keep `saerok serve` running in the background, also after a restart. `status`, `stop`, `start`, `restart`, `auto-update` and `uninstall` go with it |

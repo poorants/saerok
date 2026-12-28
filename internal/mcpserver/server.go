@@ -41,7 +41,7 @@ func New(s *store.Store, version, addFile string) *Server {
 
 const (
 	aboutSearch = "Search the knowledge base. Returns passages with their heading path; open a document with brain_get for its full text."
-	aboutImage  = "Look at a picture that a document shows as ![what it shows](image:<id>). Open one only when its description is not enough."
+	aboutImage  = "Look at a picture in a document, by its image id. Open one only when its description is not enough."
 )
 
 type searchIn struct {

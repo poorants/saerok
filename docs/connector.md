@@ -33,6 +33,7 @@ tailscale funnel --bg 7237
   ```json
   "nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]
   ```
+- If Linux answers that access is denied, run `sudo tailscale set --operator=$USER` once, or put `sudo` before both commands.
 - If something else is on port 443, move it to another port first, such as `tailscale serve --bg --https=8445 http://127.0.0.1:8081`. The command above would take its place, and Funnel opens the whole port.
 - Only the connector becomes public. `saerok serve` stays on its own port, in your tailnet only.
 - [Tailscale limits how much goes through](https://tailscale.com/docs/features/tailscale-funnel), which is enough for this.
@@ -76,8 +77,8 @@ Reading is all Claude may do until you check **Claude may also write, move and d
 ## 3. Add it in Claude
 
 1. On a device in your Tailscale network, open [Claude's connectors](https://claude.ai/customize/connectors), then **+ Add → Add custom connector**.
-2. Enter your address with `/mcp` at the end, such as `https://home.tail1234.ts.net/mcp`. If Claude asks how to sign in, take **OAuth** and **Claude's OAuth client (CIMD)**.
-3. Your browser comes to a page of your own Saerok: **Allow Claude to read your documents?** Press **Allow**.
+2. Enter your address with `/mcp` at the end, such as `https://home.tail1234.ts.net/mcp`. If Claude asks how to sign in, take **OAuth**, and as the OAuth client the one that is Claude's own (called *Claude's OAuth client (CIMD)* or *Claude's published identity*). In a Team or Enterprise plan, an owner adds it for the organization first.
+3. Your browser comes to a page of your own Saerok: **Allow Claude to read your documents?**, or *to read and change* them if you let it write. Press **Allow**.
 
 That page opens only for devices in your tailnet, and only an admin can say yes. Your Tailscale account is the sign-in, so its second factor counts here too. Say yes only if you added the connector yourself a moment ago.
 
