@@ -34,7 +34,7 @@ const usage = `saerok keeps what your coding agents learn, and brings it back.
   saerok ui                           open the web page for this computer
   saerok serve                        share it with your devices over Tailscale
   saerok service install              keep "saerok serve" running, also after a restart
-  saerok connector [on | off]         let the Claude apps read it over the internet (off until you turn it on)
+  saerok connector [on | off]         let the Claude apps use it over the internet (off until you turn it on)
   saerok update                       go to the newest release, and take the server along
   saerok search [--tier N] <question> search from the terminal
   saerok import [--into owner/repo] <folder>

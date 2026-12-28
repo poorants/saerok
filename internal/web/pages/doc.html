@@ -8,6 +8,7 @@
       {{if $d.Archive}}<form method="post" action="/move"><input type="hidden" name="path" value="{{$d.Path}}"><input type="hidden" name="to" value="{{$d.Archive}}"><button>Archive</button></form>{{end}}
       <button type="button" data-dialog="move">Move or rename</button>
       <button type="button" data-copy="{{$d.Path}}">Copy path</button>
+      <button type="button" data-dialog="delete">Delete</button>
       {{if .Admin}}<button type="button" data-dialog="erase">Erase for good</button>{{end}}
     </div></details>
   </div>{{end}}
@@ -31,6 +32,12 @@
   <input type="hidden" name="path" value="{{$d.Path}}">
   <label>New path<input name="to" value="{{$d.Path}}" required spellcheck="false"></label>
   <div class="buttons"><button type="button" class="plain" data-close>Cancel</button><button>Move</button></div>
+</form></dialog>
+<dialog id="delete"><form method="post" action="/delete">
+  <h2>Delete</h2>
+  <p>It goes to the trash, where it can be restored for 90 days. To put a finished document away, archive it instead.</p>
+  <input type="hidden" name="path" value="{{$d.Path}}">
+  <div class="buttons"><button type="button" class="plain" data-close>Cancel</button><button>Delete</button></div>
 </form></dialog>
 {{end}}
 {{if .Admin}}

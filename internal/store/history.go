@@ -4,11 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"path"
-	"strings"
-
-	"github.com/poorants/saerok/internal/text"
 )
 
 // Past is a document from another knowledge base, with all that happened to it.
@@ -42,54 +37,12 @@ func (s *Store) Adopt(ctx context.Context, docs []Past) (Counts, error) {
 		}
 		ids := make([]int64, len(docs))
 		for i, d := range docs {
-			addr, err := parsePath(d.Path)
+			id, n, err := adopt(ctx, tx, d)
 			if err != nil {
 				return err
 			}
-			if len(d.Versions) == 0 {
-				return fmt.Errorf("%s has no text", d.Path)
-			}
-			first, now := d.Versions[0], d.Versions[len(d.Versions)-1]
-			title := text.Title(now.Body)
-			if title == "" {
-				title = strings.TrimSuffix(path.Base(d.Path), ".md")
-			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO docs (path, owner, repo, area, title, body, sha256, created_at, updated_at, author, note)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?)`, d.Path, addr.owner, addr.repo, addr.area, title, now.Body, hash(now.Body), first.At, now.At, now.Author, now.Note)
-			if err != nil {
-				return fmt.Errorf("%s: %w", d.Path, err)
-			}
-			if ids[i], err = res.LastInsertId(); err != nil {
-				return err
-			}
-			c.Documents++
-			for _, v := range d.Versions[:len(d.Versions)-1] {
-				if err := keep(ctx, tx, row{id: ids[i], path: v.Path, body: v.Body, sha: hash(v.Body), author: v.Author, note: v.Note, updated: v.At}); err != nil {
-					return err
-				}
-				c.Revisions++
-			}
-			for _, a := range d.Aliases {
-				if _, err := tx.ExecContext(ctx, "INSERT INTO aliases (path, doc_id) VALUES (?,?)", a, ids[i]); err != nil {
-					return fmt.Errorf("%s, once %s: %w", d.Path, a, err)
-				}
-				c.Aliases++
-			}
-			for _, v := range d.Votes {
-				if v.Kind != Useful && v.Kind != Noise && v.Kind != Opened {
-					return fmt.Errorf("%s has a vote of the unknown kind %q", d.Path, v.Kind)
-				}
-				res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO votes (doc_id, kind, question, words, author, note, at) VALUES (?,?,?,?,?,?,?)`,
-					ids[i], v.Kind, v.Question, strings.Join(text.QueryLexemes(v.Question), " "), v.Author, v.Note, v.At)
-				if err != nil {
-					return err
-				}
-				n, err := res.RowsAffected()
-				if err != nil {
-					return err
-				}
-				c.Votes += int(n)
-			}
+			ids[i] = id
+			c.Documents, c.Revisions, c.Aliases, c.Votes = c.Documents+n.Documents, c.Revisions+n.Revisions, c.Aliases+n.Aliases, c.Votes+n.Votes
 		}
 		// Links last, when everything they can lead to is there.
 		for i, d := range docs {

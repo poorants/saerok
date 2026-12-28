@@ -1,0 +1,14 @@
+{{define "body"}}{{$v := .}}
+<h1>Trash</h1>
+<p class="lead">What was deleted stays here for {{.Data.Days}} days, with its history. No search finds it.</p>
+{{if .Data.Trash}}<ul class="rows">{{range .Data.Trash}}<li><div><b>{{.Title}}</b><small>{{.Path}} · {{.Note}} · {{.Author}} · {{template "time" .At}}</small></div>
+  {{if $v.CanEdit}}<form method="post" action="/trash/restore"><input type="hidden" name="id" value="{{.ID}}"><button class="plain">Restore</button></form>{{end}}
+  {{if $v.Admin}}<button type="button" class="plain" data-dialog="erase{{.ID}}">Erase for good</button>
+  <dialog id="erase{{.ID}}"><form method="post" action="/trash/erase">
+    <h2>Erase for good</h2>
+    <p>This removes “{{.Title}}” and all of its history. It cannot be undone.</p>
+    <input type="hidden" name="id" value="{{.ID}}">
+    <div class="buttons"><button type="button" class="plain" data-close>Cancel</button><button>Erase</button></div>
+  </form></dialog>{{end}}</li>{{end}}</ul>
+{{else}}<p class="quiet">Nothing was deleted.</p>{{end}}
+{{end}}

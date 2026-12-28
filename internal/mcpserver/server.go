@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -21,7 +23,7 @@ Addresses are <owner>/<repo>/<area>/<name>.md. Take owner and repo from the work
 
 When a document answered, say so with brain_feedback and the question: the next similar question then finds it first.
 
-Nothing is deleted: a finished document is moved to archives.`
+A finished document is moved to archives, not deleted. brain_delete is for one that should not be there at all: wrong, doubled, or what the person wants gone.`
 
 // Server makes the tools for each caller of one store.
 type Server struct {
@@ -115,7 +117,7 @@ func (sv *Server) For(author string, canWrite bool) *mcp.Server {
 		})
 
 	if canWrite {
-		sv.addWriting(srv, author)
+		addWriting(srv, s, author, func(p string) string { q, _ := sv.recent.question(author, p); return q }, nil)
 	}
 
 	type revisionsIn struct {
@@ -169,8 +171,24 @@ It keeps a small copy, enough for an agent to rebuild the screen from but not th
 Write between the brackets what a later search would ask for: what the picture shows, its style, and why it was kept. Beside it, say where the original is. A picture that no document shows is removed after a while. Do not add one that shows a password, a key or someone's private data.`
 }
 
-func (sv *Server) addWriting(srv *mcp.Server, author string) {
-	s, closed := sv.store, false
+// writer is what the tools change documents through: a whole store, or the
+// part of it that a caller from outside sees.
+type writer interface {
+	Put(ctx context.Context, p, body, author, note string) (store.WriteResult, error)
+	Patch(ctx context.Context, p, baseSHA string, edits []store.Edit, author, note string) (store.WriteResult, error)
+	Move(ctx context.Context, from, to string) (store.WriteResult, error)
+	Delete(ctx context.Context, p, author, note string) (store.WriteResult, error)
+	Vote(ctx context.Context, paths []string, kind, question, author, note string) ([]store.VoteResult, error)
+}
+
+// addWriting adds the tools that change something. question knows what a
+// document was searched with. used, if there is one, is told first, and can
+// refuse.
+func addWriting(srv *mcp.Server, s writer, author string, question func(path string) string, used func(tool, what string) error) {
+	if used == nil {
+		used = func(string, string) error { return nil }
+	}
+	closed, yes := false, true
 	additive := &mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &closed}
 
 	type putIn struct {
@@ -179,7 +197,12 @@ func (sv *Server) addWriting(srv *mcp.Server, author string) {
 		Note string `json:"note" jsonschema:"One line on why this change exists"`
 	}
 	add(srv, "brain_put", "Create a document or replace its whole text. The replaced text stays in the history.", additive,
-		func(ctx context.Context, in putIn) (any, error) { return s.Put(ctx, in.Path, in.Body, author, in.Note) })
+		func(ctx context.Context, in putIn) (any, error) {
+			if err := used("brain_put", in.Path); err != nil {
+				return nil, err
+			}
+			return s.Put(ctx, in.Path, in.Body, author, in.Note)
+		})
 
 	type editIn struct {
 		Section string  `json:"section,omitempty" jsonschema:"A heading: replaces the heading and everything under it, so repeat the heading in body. If two headings share the text, give the full heading path (A > B)"`
@@ -195,6 +218,9 @@ func (sv *Server) addWriting(srv *mcp.Server, author string) {
 	}
 	add(srv, "brain_patch", "Change part of a document. Prefer this to brain_put for a document that exists.", additive,
 		func(ctx context.Context, in patchIn) (any, error) {
+			if err := used("brain_patch", in.Path); err != nil {
+				return nil, err
+			}
 			edits := make([]store.Edit, len(in.Edits))
 			for i, e := range in.Edits {
 				edits[i] = store.Edit(e)
@@ -216,9 +242,12 @@ func (sv *Server) addWriting(srv *mcp.Server, author string) {
 			if in.Kind == store.Opened {
 				return nil, errors.New("kind must be useful or noise")
 			}
+			if err := used("brain_feedback", strings.Join(in.Paths, ", ")); err != nil {
+				return nil, err
+			}
 			for _, p := range in.Paths {
 				if in.Question == "" {
-					in.Question, _ = sv.recent.question(author, p)
+					in.Question = question(p)
 				}
 			}
 			return s.Vote(ctx, in.Paths, in.Kind, in.Question, author, in.Note)
@@ -229,7 +258,25 @@ func (sv *Server) addWriting(srv *mcp.Server, author string) {
 		To   string `json:"to" jsonschema:"New path. To archive a document, change its area to archives"`
 	}
 	add(srv, "brain_move", "Rename, reclassify or archive a document. Links to the old path keep working.", additive,
-		func(ctx context.Context, in moveIn) (any, error) { return s.Move(ctx, in.Path, in.To) })
+		func(ctx context.Context, in moveIn) (any, error) {
+			if err := used("brain_move", in.Path+" → "+in.To); err != nil {
+				return nil, err
+			}
+			return s.Move(ctx, in.Path, in.To)
+		})
+
+	type deleteIn struct {
+		Path string `json:"path" jsonschema:"Document path"`
+		Note string `json:"note" jsonschema:"One line on why the document goes"`
+	}
+	add(srv, "brain_delete", fmt.Sprintf("Delete a document. For %d days a person can bring it back from the trash on the web page; you cannot. A finished document is not deleted but moved to archives, with brain_move.", store.TrashDays),
+		&mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &closed},
+		func(ctx context.Context, in deleteIn) (any, error) {
+			if err := used("brain_delete", in.Path); err != nil {
+				return nil, err
+			}
+			return s.Delete(ctx, in.Path, author, in.Note)
+		})
 }
 
 // add registers a tool whose result is JSON text. A refusal goes back to the

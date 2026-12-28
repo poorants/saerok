@@ -31,7 +31,7 @@ const (
 // Handler is all that the internet can reach. The person's browser needs
 // /authorize, which only sends it on to the tailnet. The two descriptions say
 // nothing but addresses. The rest answers Claude's servers only.
-func Handler(s *State, c Settings, documents *store.Store, version string, w *Watch) http.Handler {
+func Handler(s *State, c Settings, documents *store.Store, door *store.Door, version string, w *Watch) http.Handler {
 	mux := http.NewServeMux()
 	resource := auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
 		Resource: c.URL, AuthorizationServers: []string{c.Origin()}, ResourceName: "Saerok", BearerMethodsSupported: []string{"header"}})
@@ -60,17 +60,17 @@ func Handler(s *State, c Settings, documents *store.Store, version string, w *Wa
 			return nil, auth.ErrInvalidToken
 		}
 		return &auth.TokenInfo{Expiration: until, UserID: who}, nil
-	}, &auth.RequireBearerTokenOptions{ResourceMetadataURL: c.Origin() + resourceMeta})(tools(s, documents, version, w))))
+	}, &auth.RequireBearerTokenOptions{ResourceMetadataURL: c.Origin() + resourceMeta})(tools(s, documents, door, version, w))))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	})
 }
 
-func tools(s *State, documents *store.Store, version string, w *Watch) http.Handler {
+func tools(s *State, documents *store.Store, door *store.Door, version string, w *Watch) http.Handler {
 	return http.MaxBytesHandler(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		who := auth.TokenInfoFromContext(r.Context()).UserID
-		return mcpserver.Outside(documents, version, func(tool, what string, bytes int) error {
+		return mcpserver.Outside(documents, door, who+" (Claude app)", version, func(tool, what string, bytes int) error {
 			if err := w.use(who, bytes); err != nil {
 				tool, bytes = tool+" (refused)", 0
 				return errors.Join(err, s.noteUse(context.WithoutCancel(r.Context()), who, tool, what, bytes))

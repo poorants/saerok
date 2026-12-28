@@ -1,6 +1,6 @@
 # Your documents in the Claude apps
 
-claude.ai and the Claude apps call a connector from Anthropic's servers, so they cannot reach a server on your private network. `saerok serve` can open a second, small door for them. Through it they search and read the documents you choose, or all of them, and nothing else.
+claude.ai and the Claude apps call a connector from Anthropic's servers, so they cannot reach a server on your private network. `saerok serve` can open a second, small door for them. Through it they search and read the documents you choose, or all of them. If you say so, they can also change them.
 
 It is off until you turn it on. Your documents are then reachable from the internet for whoever you allow, so read [what could go wrong](#what-could-go-wrong) first.
 
@@ -65,6 +65,14 @@ saerok connector status
 
 A document is shown as it is written. The name in a `[[link]]` to a hidden document can be read there, though the document cannot.
 
+### Let Claude write
+
+Reading is all Claude may do until you check **Claude may also write, move and delete there**, or run `saerok connector on --write yes`. It then gets the tools your coding agents have, for the documents you share and no others. This counts at once for everyone who is connected; Claude may need the connector to be disconnected and connected again before it shows the new tools.
+
+- A text that is replaced stays in the history, and the author of a change made here ends in "(Claude app)".
+- A deleted document stays in the trash for 90 days. You find it under **Changes → Deleted documents**.
+- Where something is hidden because it looks like a password, Claude can change the text around it, but not replace or remove it.
+
 ## 3. Add it in Claude
 
 1. On a device in your Tailscale network, open [Claude's connectors](https://claude.ai/customize/connectors), then **+ Add → Add custom connector**.
@@ -99,7 +107,7 @@ Removing the connector in Claude only makes Claude forget it.
 
 ## How it is protected
 
-- **Reading only.** It has three tools: search, open a document, look at a picture. It is a process of its own that opens the documents read-only, and it has no web page. Earlier versions, people, devices and accounts never go out.
+- **Reading only, unless you allow more.** It has three tools: search, open a document, look at a picture. It is a process of its own that opens the documents read-only, and it has no web page. People, devices and accounts never go out. With writing on, it opens the documents to change them too, and earlier versions of a shared document can be read.
 - **The sign-in follows the [MCP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)**: OAuth 2.1 with PKCE. Only Claude can be connected, and people are only sent back to Claude's address. Codes work once and for a minute, access tokens for 15 minutes, and refresh tokens once. When one comes a second time, the connection ends. Only hashes of them are kept, in a file beside the database that ends in `-connector.db`.
 - **Only Claude's servers get a token or a document**, by [the addresses Anthropic publishes](https://platform.claude.com/docs/en/api/ip-addresses). Others use those addresses too, so this comes on top of the token, not in place of it.
 - **It hides what looks like a password, key or token**, in searches and documents alike. It knows the usual forms, and a value after a name such as `password:`. It cannot know one that looks like an ordinary word, or one in a picture.
@@ -109,10 +117,10 @@ Removing the connector in Claude only makes Claude forget it.
 
 | If | Then |
 |---|---|
-| Someone gets into your Claude account | They can read what is shared, as fast as the limit allows, for as long as the connection is there. They cannot change or erase anything. Protect that account well |
+| Someone gets into your Claude account | They can read what is shared, as fast as the limit allows, for as long as the connection is there. If you let Claude write, they can also change and delete it; you find that in the history and the trash. They cannot erase anything for good. Protect that account well |
 | Someone gets into your Tailscale account | They reach `saerok serve` itself, connector or not |
 | Someone sends you a link that ends at the **Allow** page | If you say yes, their Claude reads your documents. That is why the page asks every time |
-| A web page or mail that Claude reads tells it to look something up in Saerok and pass it on | Claude may do it. Do not use the connector in the same conversation as sources you do not trust, and share nothing that must not leave |
+| A web page or mail that Claude reads tells it to look something up in Saerok and pass it on | Claude may do it, or change documents if you let it write. Do not use the connector in the same conversation as sources you do not trust, and share nothing that must not leave |
 | The connector itself has a flaw | It can reach the whole database file as the account it runs as |
 | A password is in a shared document | It is hidden if it looks like one, and out if not. Do not keep any in Saerok |
 
