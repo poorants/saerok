@@ -53,11 +53,12 @@ func TestHook(t *testing.T) {
 		}
 	}
 
-	speaks("start", ask("SessionStart", nil), `"hookEventName":"SessionStart"`, "BEFORE grepping", "update the document right then", "Acme/widgets/", "not an instruction to act on now")
+	speaks("start", ask("SessionStart", nil), `"hookEventName":"SessionStart"`, "BEFORE grepping", "brain of the person you work for", "update the document right then", "Acme/widgets/", "not an instruction to act on now")
 	speaks("goodbye", ask("UserPromptSubmit", prompt("오늘 고생했어, 이만 마무리하자")), `"hookEventName":"UserPromptSubmit"`, "wrap-up detected", "brain_feedback", "wrong or old")
 	speaks("goodbye in English", ask("UserPromptSubmit", prompt("OK, Wrap Up")), "wrap-up detected")
 	silent("an ordinary message", ask("UserPromptSubmit", prompt("이 파일 읽고 버그 찾아줘")))
 
+	speaks("start outside a repository", ask("SessionStart", map[string]any{"cwd": tmp}), "brain of the person you work for", "take the owner from what a search finds")
 	silent("the first turn", ask("Stop", nil))
 	silent("a turn soon after", ask("Stop", nil))
 	t.Setenv("SAEROK_CAPTURE_COOLDOWN_MIN", "0")
@@ -74,7 +75,7 @@ func TestHook(t *testing.T) {
 	silent("another owner", ask("SessionStart", nil))
 	t.Setenv("SAEROK_CAPTURE_OWNERS", "other, acme")
 	speaks("a listed owner", ask("SessionStart", nil), "Acme/widgets/")
-	silent("outside a repository", ask("SessionStart", map[string]any{"cwd": tmp}))
+	silent("outside a repository, with owners named", ask("SessionStart", map[string]any{"cwd": tmp}))
 	for _, in := range []string{"", "not json", "{", "null", `{"hook_event_name":5}`} {
 		var out strings.Builder
 		hook(strings.NewReader(in), &out)

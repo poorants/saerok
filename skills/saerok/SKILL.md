@@ -83,7 +83,7 @@ Whether the files are then removed from the repository is the person's decision.
 
 ## Reminders
 
-The plugin's hooks speak when a session opens (search before you grep), when the person says goodbye, and at most every 30 minutes in a long session. They only remind; deciding what is worth keeping is your job, and the best moment to save is when something becomes clear. `SAEROK_CAPTURE_DISABLE=1` turns them off; `SAEROK_CAPTURE_COOLDOWN_MIN`, `SAEROK_CAPTURE_PHRASES` and `SAEROK_CAPTURE_OWNERS` tune them.
+The plugin's hooks speak in every session, in a repository or not: when it opens (search before you answer or grep), when the person says goodbye, and at most every 30 minutes in a long session. They only remind; deciding what is worth keeping is your job, and the best moment to save is when something becomes clear. `SAEROK_CAPTURE_DISABLE=1` turns them off; `SAEROK_CAPTURE_COOLDOWN_MIN`, `SAEROK_CAPTURE_PHRASES` and `SAEROK_CAPTURE_OWNERS` tune them.
 
 ## Connection
 

@@ -141,9 +141,9 @@ A picture is kept at 768 pixels on its longer side, as a JPEG of some 15 to 60 K
 
 ## The reminders
 
-The plugin speaks at three moments, only in a git repository with a remote, and only to Claude:
+The plugin speaks at three moments, in every session and only to Claude:
 
-- **When a session opens**: this repository has documents, search them before reading through the code.
+- **When a session opens**: this brain holds what you know, your projects, plans, services and decisions. Search it before answering about them or reading through the code.
 - **When you say goodbye**, in Korean or English, such as "wrap up" or "마무리하자": save what is worth keeping.
 - **In a long session**, at most every 30 minutes: is there something worth saving?
 
@@ -156,7 +156,7 @@ After that the reminders use no network. They read the address of the git remote
 | `SAEROK_CAPTURE_DISABLE=1` | No reminders |
 | `SAEROK_CAPTURE_COOLDOWN_MIN=60` | At most one an hour in a long session |
 | `SAEROK_CAPTURE_PHRASES="see you, 퇴근"` | Your own words for goodbye, instead of the built-in ones |
-| `SAEROK_CAPTURE_OWNERS="acme, you"` | Only in repositories of these owners |
+| `SAEROK_CAPTURE_OWNERS="acme, you"` | Only in repositories of these owners, and not outside a repository |
 
 ## Privacy
 
@@ -172,7 +172,7 @@ Saerok has no account, no telemetry, and no server of ours. Nothing reaches the 
 | What you see | What to do |
 |---|---|
 | The agent says it has no `brain_*` tools | `claude mcp list` should show `saerok` as connected. If it does not, add it again with the command from [Start](#start) and restart Claude Code |
-| No reminders | They need a git repository with a remote named `origin`. Start Claude Code with `claude --debug` to see why the program could not be downloaded |
+| No reminders | If `SAEROK_CAPTURE_OWNERS` is set, they need a git repository of one of those owners, with a remote named `origin`. Otherwise start Claude Code with `claude --debug` to see why the program could not be downloaded |
 | The agent is refused an owner | `saerok owners` limits whose repositories are taken. `saerok owners --all` takes everyone's |
 
 Anything else: [open an issue](https://github.com/poorants/saerok/issues). For a security problem, see [SECURITY.md](SECURITY.md).

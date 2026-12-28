@@ -13,13 +13,13 @@ import (
 	"github.com/poorants/saerok/internal/store"
 )
 
-const instructions = `saerok is this person's long-term knowledge base, shared by all their repositories.
+const instructions = `saerok is this person's long-term knowledge base, shared by all their repositories and sessions: their projects, business, apps, services and machines, plans, records and decisions, and what earlier sessions worked out.
 
-Search it BEFORE investigating anything that may have been worked out already: decisions, conventions, traps, runbooks, past investigations. Ask with the whole question. brain_search starts with a few short snippets; if the answer is not there, ask the SAME question with the tier the result names before rephrasing.
+Search it BEFORE you answer a question about this person's own things, and before investigating anything that may have been worked out already: decisions, conventions, traps, runbooks, past investigations. Ask with the whole question. brain_search starts with a few short snippets; if the answer is not there, ask the SAME question with the tier the result names before rephrasing.
 
 Update it in the same turn, without being asked, when something is decided, a fact is verified, a problem is solved, or a document turns out to be wrong or old. Save what the next session would otherwise have to find out again: the conclusion and its reason, not a log of the work. Search first and change the document that is already there, with brain_patch: replace what no longer holds, and do not leave the old text beside the new. The replaced version stays in its history. Never store the value of a password, key or token.
 
-Addresses are <owner>/<repo>/<area>/<name>.md. Take owner and repo from the working repository's git origin. area is projects (has an end), areas (ongoing), resources (reference) or archives (finished). Knowledge that belongs to no single repository goes to <owner>/shared/. <owner>/<repo>/README.md is a repository's hub document. Connect documents with [[name]] links.
+Addresses are <owner>/<repo>/<area>/<name>.md. Take owner and repo from the working repository's git origin, or outside a repository from the documents a search finds. area is projects (has an end), areas (ongoing), resources (reference) or archives (finished). Knowledge that belongs to no single repository goes to <owner>/shared/. <owner>/<repo>/README.md is a repository's hub document. Connect documents with [[name]] links.
 
 When a document answered, say so with brain_feedback and the question: the next similar question then finds it first.
 
