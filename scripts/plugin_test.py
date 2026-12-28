@@ -74,7 +74,7 @@ out, err = fire("SessionStart")
 assert "acme/web/" in out and "could not install" in err, "a failed upgrade must keep the old program"
 stamp = data / "bin" / "installed-version"
 for have, pin, keep in (("v0.10.0", "v0.9.9", True), ("v1.0.0", "v0.99.9", True), ("v0.9.9", "v0.10.0", False)):
-    stamp.write_text(have + "\n")
+    stamp.write_bytes(have.encode() + b"\n")  # as the launcher writes it, also on Windows
     (root / "saerok.version").write_text(pin + "\n")
     out, err = fire("SessionStart")
     assert "acme/web/" in out and (err == "") == keep, "a resumed session's old pin must not replace a later program"
