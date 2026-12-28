@@ -25,23 +25,14 @@ number = version.removeprefix("v")
 repo = "https://github.com/poorants/saerok"
 about = "One shared memory for all your coding agents, sessions and devices: a self-hosted knowledge base."
 guide = repo + "/blob/main/docs/tailscale.md"
-long = f"""What one session learns, every other one finds. There are two ways to use it.
+# Claude's app puts much space between the items of a list, so there is none.
+long = f"""What one session learns, every other one finds. Use it in one of two ways, set by the address of the server:
 
-**With your server: every session on all your devices shares the same documents**
+**With your server.** Every session on all your devices shares one database, on the device you choose. Needs [Tailscale]({guide}) on each device, which is also the sign-in. Best for more than one device, or for working with others. Enter the address of the server.
 
-- Kept in: one database, on the device you choose
-- Needs: Tailscale on each device, which is also the sign-in, and one device that stays on
-- Take it if: you use more than one device, or work with others
-- How: [set up the server]({guide}), then enter its address when you install this
+**On this computer only.** The sessions on this computer share one database here. Needs nothing else. Best for a single computer, or to try it first. Leave the address empty.
 
-**On this computer only: the sessions on this computer share the documents**
-
-- Kept in: one database, on this computer
-- Needs: nothing else
-- Take it if: you use one computer, or want to try it first
-- How: leave the address empty
-
-You can begin on this computer and [move to a server later]({guide}#from-one-computer-to-a-server) with your documents."""
+You can [move to a server later]({guide}#from-one-computer-to-a-server) and take your documents along."""
 assert len(about) <= 100, "the registry takes 100 characters"
 
 sums = dict(reversed(line.split()) for line in (got / "SHA256SUMS").read_text().splitlines())

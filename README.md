@@ -58,7 +58,7 @@ claude plugin install saerok --marketplace poorants/saerok
 
 Restart Claude Code. Any other agent that can start a local MCP server works the same way: the command is `saerok mcp`. With a server, it is `saerok mcp --server <address>`, or the agent connects to the address itself.
 
-**Claude's desktop app**: download the `.mcpb` file from [the newest release](https://github.com/poorants/saerok/releases/latest), and open **Settings → Desktop app → Extensions → Manage → Advanced settings → Install Extension…** in the app. It asks for the address of your server. Leave that empty to keep the documents on this computer.
+**Claude's desktop app**: download the `.mcpb` file from [the newest release](https://github.com/poorants/saerok/releases/latest), and open **Settings → Desktop app → Extensions → Manage → Advanced settings → Install Extension…** in the app. Its settings (**Configure**) take the address of your server. Leave that empty to keep the documents on this computer.
 
 ## Try it
 
@@ -89,7 +89,7 @@ Say these to your agent in a git repository that has a remote:
 | Who shares the documents | Every session, on every device, and the people you let in | Every session on this computer |
 | Where they are kept | In one database on the device you choose | In one database on this computer |
 | What it needs | [Tailscale](https://tailscale.com) on each device, and one device that stays on. Tailscale is also the sign-in | Nothing else |
-| Take it if | You use more than one device, or work with others | You use one computer, or want to try it first |
+| Best for | More than one device, or working with others | A single computer, or a first try |
 | Start | `saerok service install` on the device that stays on | Your agent starts it |
 | Web page | The address it prints | `saerok ui` |
 
