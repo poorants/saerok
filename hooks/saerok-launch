@@ -6,7 +6,10 @@
 # the plugin's data directory is that release and then execs `saerok hook`. A device that uses a
 # shared server has no saerok of its own, so the plugin has to bring one.
 #
-#   fast path   the stamp next to the binary equals the pin → exec. No fork, no network.
+#   fast path   the stamp next to the binary equals the pin, or is a later release → exec. No fork,
+#               no network. Later: a session resumed after an update runs its old copy of this file,
+#               with the old pin, beside sessions that need the new binary. So a lower pin takes
+#               nobody back: to undo a release, publish a higher one.
 #   slow path   download the pinned release archive with curl, verify it against SHA256SUMS,
 #               unpack, check it reports the pinned version, swap it in by renames, write the
 #               stamp, exec. Only the SessionStart hook may take it.
@@ -42,8 +45,25 @@ case $pin in *[!0-9A-Za-z.+-]) pin=${pin%?} ;; esac # a stray CR
 have=
 [ -r "$stamp" ] && read -r have _ < "$stamp"
 
+# current: $have is the pinned release or a later one. Plain vX.Y.Z only; anything else has to be equal.
+current() {
+  [ -n "$pin" ] && [ -x "$bin" ] || return 1
+  [ "$have" = "$pin" ] && return 0
+  a=${have#v} b=${pin#v}
+  case $have/$pin in v*/v*) ;; *) return 1 ;; esac
+  case $a/$b in *[!0-9./]* | *..* | */.* | .* | *. | *./*) return 1 ;; esac
+  case $a in *.*.*.*) return 1 ;; *.*.*) ;; *) return 1 ;; esac
+  case $b in *.*.*.*) return 1 ;; *.*.*) ;; *) return 1 ;; esac
+  for _ in 1 2 3; do
+    [ "${a%%.*}" -gt "${b%%.*}" ] && return 0
+    [ "${a%%.*}" -lt "${b%%.*}" ] && return 1
+    a=${a#*.} b=${b#*.}
+  done
+  return 0
+}
+
 # Fast path — every hook call lands here once the pinned release is installed.
-if [ -n "$pin" ] && [ "$have" = "$pin" ] && [ -x "$bin" ]; then exec "$bin" "$@"; fi
+if current; then exec "$bin" "$@"; fi
 
 fallback() {
   [ -x "$bin" ] && exec "$bin" "$@"
@@ -106,7 +126,7 @@ install_pinned() {
       while [ -d "$lock" ] && [ "$i" -lt 25 ]; do sleep 1; i=$((i + 1)); done
       have=
       [ -r "$stamp" ] && read -r have _ < "$stamp"
-      [ "$have" = "$pin" ] && [ -x "$bin" ] && return 0
+      current && return 0
       fail "another install of $pin did not finish"; return 1
     fi
   fi
